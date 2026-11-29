@@ -10,7 +10,7 @@ const {
   SYSTEM_PROMPT,
   DEFAULT_MODEL,
 } = require('../src/claude');
-const { twimlRelay, SOLO_VERSO } = require('../src/provider/twilio-relay');
+const { twimlRelay, SOLO_VERSO, parteNonLetta } = require('../src/provider/twilio-relay');
 
 function clientFinto(testo = 'Sì, il parcheggio è gratuito.') {
   const richieste = [];
@@ -85,10 +85,10 @@ describe('modello', () => {
 describe('streaming: interruzioni', () => {
   const base = { wssUrl: 'wss://x/relay', benvenuto: 'Ciao', gettone: 'g', lingua: 'it-IT' };
 
-  test('default: ascolta anche mentre parla, sensibilità media, niente filtro eco', () => {
+  test('default: ascolta anche mentre parla, sensibilità bassa, niente filtro eco', () => {
     const twiml = twimlRelay({ ...base, config: {} });
     assert.match(twiml, /interruptible="speech"/);
-    assert.match(twiml, /interruptSensitivity="medium"/);
+    assert.match(twiml, /interruptSensitivity="low"/);
     assert.match(twiml, /reportInputDuringAgentSpeech="speech"/);
     assert.match(twiml, /echoPromptFiltering="false"/);
     assert.match(twiml, /welcomeGreetingInterruptible="none"/);
@@ -100,7 +100,7 @@ describe('streaming: interruzioni', () => {
     const twiml = twimlRelay({
       ...base,
       config: {
-        sensibilitaInterruzione: 'low',
+        sensibilitaInterruzione: 'medium',
         interrompibile: 'none',
         ascoltoDuranteRisposta: 'none',
         filtroEco: true,
@@ -109,7 +109,7 @@ describe('streaming: interruzioni', () => {
       },
     });
     assert.match(twiml, /interruptible="none"/);
-    assert.match(twiml, /interruptSensitivity="low"/);
+    assert.match(twiml, /interruptSensitivity="medium"/);
     assert.match(twiml, /reportInputDuringAgentSpeech="none"/);
     assert.match(twiml, /echoPromptFiltering="true"/);
     assert.match(twiml, /transcriptionProvider="Deepgram"/);
@@ -119,5 +119,16 @@ describe('streaming: interruzioni', () => {
   test('i versi senza parole non contano come risposta, sì e no sì', () => {
     for (const v of ['', ' ', 'Ehm.', 'eh', 'mh', 'Mmh...', 'uhm', 'ah!', '…']) assert.ok(SOLO_VERSO.test(v), v);
     for (const v of ['Sì.', 'no', 'Ok', 'Grazie', 'E la colazione?', 'Ah, perfetto']) assert.ok(!SOLO_VERSO.test(v), v);
+  });
+});
+
+describe('streaming: ripresa dopo un\'interruzione', () => {
+  test('parte non ancora letta', () => {
+    const testo = 'La colazione è dalle sette e trenta, a buffet, nella sala al piano terra.';
+    assert.equal(parteNonLetta(testo, 'La colazione è'), 'dalle sette e trenta, a buffet, nella sala al piano terra.');
+    // Twilio può normalizzare la punteggiatura: si contano le parole.
+    assert.equal(parteNonLetta(testo, 'La colazione è dalle sette e trenta a buffet'), 'nella sala al piano terra.');
+    assert.equal(parteNonLetta(testo, ''), testo);
+    assert.equal(parteNonLetta(testo, testo), '');
   });
 });

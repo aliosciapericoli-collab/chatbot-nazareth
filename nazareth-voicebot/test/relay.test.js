@@ -14,7 +14,7 @@ const twilio = require('twilio');
 const WebSocket = require('ws');
 const { createApp } = require('../server');
 const { creaProviderTwilio } = require('../src/provider/twilio');
-const { creaGettone, gettoneValido, voceRelay, MS_PER_CARATTERE } = require('../src/provider/twilio-relay');
+const { creaGettone, gettoneValido, voceRelay, MS_PER_CARATTERE, ATTESA_RIPRESA_MS } = require('../src/provider/twilio-relay');
 
 function attendi(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -112,18 +112,44 @@ describe('voce in streaming', () => {
     s.ws.close();
   });
 
-  test('interruzione senza nessuna frase dopo: il bot non resta muto', async () => {
+  test('interrotto da un "eh": riprende da dove si era fermato', async () => {
     risposte.push({ testo: 'La colazione è dalle sette e trenta, a buffet, nella sala al piano terra.', fine: false });
     const twiml = await post('/voice', { CallSid: 'CA_relay_int', To: '+19343867171' });
     const s = await sessione('CA_relay_int', gettoneDa(twiml));
     s.invia({ type: 'prompt', voicePrompt: 'A che ora è la colazione?', last: true });
     await attendi(80);
     assert.equal(s.ricevuti.length, 1);
-    // Un rumore interrompe la voce e non arriva nessuna frase.
     s.invia({ type: 'interrupt', utteranceUntilInterrupt: 'La colazione è', durationUntilInterruptMs: 900 });
-    // Si aspetta solo il silenzio, non più tutta la frase da leggere.
-    await attendi(150 + 150);
-    assert.match(s.ricevuti[1]?.token ?? '', /ancora in linea/);
+    s.invia({ type: 'prompt', voicePrompt: 'Eh.', last: true });
+    await attendi(80);
+    assert.deepEqual(s.ricevuti[1], { type: 'text', token: 'dalle sette e trenta, a buffet, nella sala al piano terra.', last: true });
+    s.ws.close();
+  });
+
+  test('interrotto da un rumore senza nessuna frase: riprende dopo una breve attesa', async () => {
+    risposte.push({ testo: 'Il parcheggio è gratuito e interno alla struttura.', fine: false });
+    const twiml = await post('/voice', { CallSid: 'CA_relay_int2', To: '+19343867171' });
+    const s = await sessione('CA_relay_int2', gettoneDa(twiml));
+    s.invia({ type: 'prompt', voicePrompt: 'Avete il parcheggio?', last: true });
+    await attendi(80);
+    s.invia({ type: 'interrupt', utteranceUntilInterrupt: 'Il parcheggio', durationUntilInterruptMs: 600 });
+    await attendi(ATTESA_RIPRESA_MS + 150);
+    assert.deepEqual(s.ricevuti[1], { type: 'text', token: 'è gratuito e interno alla struttura.', last: true });
+    s.ws.close();
+  });
+
+  test('interrotto da una domanda vera: niente ripresa, risponde alla domanda', async () => {
+    risposte.push({ testo: 'La colazione è dalle sette e trenta, a buffet.', fine: false });
+    risposte.push({ testo: 'Sì, il parcheggio è gratuito.', fine: false });
+    const twiml = await post('/voice', { CallSid: 'CA_relay_int3', To: '+19343867171' });
+    const s = await sessione('CA_relay_int3', gettoneDa(twiml));
+    s.invia({ type: 'prompt', voicePrompt: 'A che ora è la colazione?', last: true });
+    await attendi(80);
+    s.invia({ type: 'interrupt', utteranceUntilInterrupt: 'La colazione', durationUntilInterruptMs: 500 });
+    s.invia({ type: 'prompt', voicePrompt: 'E il parcheggio?', last: true });
+    await attendi(ATTESA_RIPRESA_MS + 150);
+    assert.equal(s.ricevuti.length, 2);
+    assert.equal(s.ricevuti[1].token, 'Sì, il parcheggio è gratuito.');
     s.ws.close();
   });
 

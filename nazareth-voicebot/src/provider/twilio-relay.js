@@ -19,6 +19,21 @@ const PERCORSO_WS = '/relay';
 const SOLO_VERSO = /^[\s.,;:!?…-]*(?:e+h*m*|m+h*|u+h+m*|a+h+|o+h+)?[\s.,;:!?…-]*$/i;
 // Millisecondi di parlato per carattere, per sapere quando il bot ha finito di leggere.
 const MS_PER_CARATTERE = 75;
+// Dopo un'interruzione si aspetta una frase vera per questo tempo; se non arriva (era un
+// "eh", un colpo di tosse, un rumore) il bot riprende da dove si era fermato.
+const ATTESA_RIPRESA_MS = 1800;
+
+// Parte della risposta non ancora letta quando Twilio ha fermato la voce.
+function parteNonLetta(testo, letto) {
+  const t = String(testo ?? '');
+  const l = String(letto ?? '').trim();
+  if (!l) return t.trim();
+  if (t.startsWith(l)) return t.slice(l.length).trim();
+  // Twilio può normalizzare spazi e punteggiatura: si contano le parole già lette.
+  const parole = t.split(/\s+/);
+  const lette = l.split(/\s+/).length;
+  return parole.slice(lette).join(' ').trim();
+}
 const PERCORSO_FINE = '/relay-fine';
 const VALIDITA_GETTONE_MS = 2 * 60 * 1000;
 const ATTESA_SETUP_MS = 10000;
@@ -63,9 +78,10 @@ function twimlRelay({ wssUrl, benvenuto, gettone, lingua, config }) {
     // Il benvenuto contiene la dichiarazione di assistente virtuale: si ascolta per intero.
     welcomeGreetingInterruptible: 'none',
     interruptible: config.interrompibile || 'speech',
-    // "high" (default di Twilio): bastava un rumore per troncare la risposta. "low": il bot
-    // diventava sordo (prova del 29/11). "medium" è il compromesso consigliato da Twilio.
-    interruptSensitivity: config.sensibilitaInterruzione || 'medium',
+    // "high" (default di Twilio): bastava un rumore per troncare la risposta; "medium": bastava
+    // un "eh" (prova del 29/11). "low" vuole parlato più lungo e sicuro; insieme a
+    // reportInputDuringAgentSpeech le frasi dette sopra la risposta arrivano comunque.
+    interruptSensitivity: config.sensibilitaInterruzione || 'low',
     // Quello che il cliente dice mentre il bot parla arriva comunque al server, anche se non
     // interrompe la voce: con il default di Twilio ("none") veniva buttato via e il bot,
     // non ricevendo nulla, chiedeva "è ancora in linea?".
@@ -112,9 +128,28 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
       if (!chiusa && ws.readyState === ws.OPEN) ws.send(JSON.stringify(messaggio));
     };
     let ultimoContesto = null; // contesto dell'ultimo ascolto, per ripartire dopo un'interruzione
+    let ultimoTesto = ''; // ultima risposta inviata, per riprenderla dopo un'interruzione
+    let ripresa = null; // { testo, timer }: ripresa in attesa dopo un'interruzione
     const fermaSilenzio = () => {
       clearTimeout(timerSilenzio);
       timerSilenzio = null;
+    };
+    const annullaRipresa = () => {
+      if (ripresa) clearTimeout(ripresa.timer);
+      ripresa = null;
+    };
+    // Rilegge la parte non ancora detta e riparte il conto del silenzio.
+    const riprendi = () => {
+      if (!ripresa) return;
+      const { testo } = ripresa;
+      annullaRipresa();
+      if (!testo) {
+        if (ultimoContesto) avviaSilenzio(ultimoContesto, silenzioMs);
+        return;
+      }
+      log('relay_ripresa', { chiamataId: chiamata?.chiamataId, caratteri: testo.length });
+      invia({ type: 'text', token: testo, last: true });
+      if (ultimoContesto) avviaSilenzio(ultimoContesto, silenzioMs + testo.length * MS_PER_CARATTERE);
     };
     const avviaSilenzio = (contesto, attesaMs) => {
       fermaSilenzio();
@@ -141,7 +176,8 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
       for (const azione of azioni) {
         if (azione.tipo === 'parla') {
           invia({ type: 'text', token: azione.testo, last: true });
-          detto += azione.testo;
+          detto += (detto ? ' ' : '') + azione.testo;
+          ultimoTesto = detto;
         } else if (azione.tipo === 'ascolta') {
           // Se il cliente non dice nulla, dopo la risposta arriva il silenzio del centralino.
           // Il tempo tiene conto della frase ancora da leggere (circa 75 ms a carattere).
@@ -188,7 +224,12 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
       switch (msg.type) {
         case 'prompt':
           if (msg.last === false) return;
-          if (SOLO_VERSO.test(String(msg.voicePrompt ?? ''))) return;
+          // Un verso senza parole non è una domanda: se aveva fermato la voce, si riprende.
+          if (SOLO_VERSO.test(String(msg.voicePrompt ?? ''))) {
+            riprendi();
+            return;
+          }
+          annullaRipresa();
           fermaSilenzio();
           accoda(() => centralino().gestisci(evento({ tipo: 'parlato', testo: msg.voicePrompt || '' })));
           break;
@@ -200,8 +241,11 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
             chiamataId: chiamata.chiamataId,
             caratteriLetti: String(msg.utteranceUntilInterrupt ?? '').length,
           });
-          if (ultimoContesto) avviaSilenzio(ultimoContesto, silenzioMs);
-          else fermaSilenzio();
+          fermaSilenzio();
+          annullaRipresa();
+          ripresa = { testo: parteNonLetta(ultimoTesto, msg.utteranceUntilInterrupt) };
+          ripresa.timer = setTimeout(riprendi, ATTESA_RIPRESA_MS);
+          ripresa.timer.unref?.();
           break;
         case 'error':
           log('relay_errore', { chiamataId: chiamata.chiamataId, descrizione: String(msg.description ?? '').slice(0, 200) });
@@ -214,6 +258,7 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
     ws.on('close', () => {
       chiusa = true;
       fermaSilenzio();
+      annullaRipresa();
       clearTimeout(attesaSetup);
     });
     ws.on('error', () => {});
@@ -239,6 +284,8 @@ module.exports = {
   creaServerRelay,
   SOLO_VERSO,
   MS_PER_CARATTERE,
+  ATTESA_RIPRESA_MS,
+  parteNonLetta,
   PERCORSO_WS,
   PERCORSO_FINE,
 };
