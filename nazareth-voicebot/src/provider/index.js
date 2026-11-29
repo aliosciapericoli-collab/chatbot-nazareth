@@ -17,6 +17,17 @@ const PROVIDER = {
         ...(process.env.RELAY_TTS_PROVIDER ? { ttsProvider: process.env.RELAY_TTS_PROVIDER } : {}),
         ...(process.env.RELAY_VOICE ? { voice: process.env.RELAY_VOICE } : {}),
         silenzioMs: Number.parseInt(process.env.RELAY_SILENZIO_MS, 10) || undefined,
+        // Regolabili da Render senza toccare il codice.
+        // RELAY_INTERRUPT_SENSITIVITY: low (default) | medium | high
+        // RELAY_INTERRUPTIBLE: speech (default) | none (il cliente non può interrompere) | any | dtmf
+        // RELAY_ECHO_FILTER: true (default) | false
+        sensibilitaInterruzione: ['low', 'medium', 'high'].includes(process.env.RELAY_INTERRUPT_SENSITIVITY)
+          ? process.env.RELAY_INTERRUPT_SENSITIVITY
+          : 'low',
+        interrompibile: ['none', 'dtmf', 'speech', 'any'].includes(process.env.RELAY_INTERRUPTIBLE)
+          ? process.env.RELAY_INTERRUPTIBLE
+          : 'speech',
+        filtroEco: process.env.RELAY_ECHO_FILTER !== 'false',
       },
     }),
 };

@@ -11,7 +11,7 @@ delete process.env.SMTP_HOST;
 
 const twilio = require('twilio');
 const { createApp } = require('../server');
-const { creaAssistente, SYSTEM_PROMPT, FRASE_PREZZI, FRASE_TASSA, MESSAGGIO_PREZZO_NON_VERIFICATO, importiInEuro } = require('../src/claude');
+const { creaAssistente, SYSTEM_PROMPT, FRASE_PREZZI, FRASE_TASSA, MESSAGGIO_PREZZO_NON_VERIFICATO, importiInEuro, testoSistema } = require('../src/claude');
 const { creaMetriche } = require('../src/dashboard/metriche');
 const {
   creaClientWuBook,
@@ -291,7 +291,7 @@ describe('prezzi al telefono (Twilio + Claude simulati)', () => {
       assert.equal(risultato.tool_use_id, 'toolu_1');
       assert.match(risultato.content, /"prezzo_totale_euro":166,"ultima_camera":true/);
       assert.equal(richieste[0].tools[0].name, 'verifica_disponibilita');
-      assert.match(richieste[0].system, /Oggi è \S+ \d{1,2} \S+ \d{4} \(\d{4}-\d{2}-\d{2}\), ore \d{2}:\d{2} ora di Roma\./);
+      assert.match(testoSistema(richieste[0].system), /Oggi è \S+ \d{1,2} \S+ \d{4} \(\d{4}-\d{2}-\d{2}\), ore \d{2}:\d{2} ora di Roma\./);
     });
   });
 

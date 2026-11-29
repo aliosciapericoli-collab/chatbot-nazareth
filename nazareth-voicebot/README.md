@@ -133,6 +133,10 @@ richiamate, archivio e demo.
 - **Voce:** ricavata da `TTS_VOICE` (`Google.it-IT-Chirp3-HD-Aoede` → provider Google, voce
   `it-IT-Chirp3-HD-Aoede`); si può forzare con `RELAY_TTS_PROVIDER` e `RELAY_VOICE`.
 
+- **Interruzioni:** `interruptSensitivity="low"` e `echoPromptFiltering="true"` per default, così un rumore o l'eco
+  della linea non troncano la risposta. Si regolano con `RELAY_INTERRUPT_SENSITIVITY`,
+  `RELAY_INTERRUPTIBLE` e `RELAY_ECHO_FILTER`.
+
 Per tornare indietro basta `VOICE_STREAMING=false` (o toglierla): nessun'altra modifica.
 
 ### Linea demo pubblica
@@ -380,7 +384,8 @@ npm run simula  # chiamata simulata da terminale con Claude vero
 | `PORT`                      | Porta HTTP del server (default 3000)                           |
 | `PUBLIC_BASE_URL`           | URL pubblico del server, usato per verificare la firma Twilio  |
 | `ANTHROPIC_API_KEY`         | Chiave API Anthropic                                           |
-| `ANTHROPIC_MODEL`           | Modello Claude (default `claude-haiku-4-5-20251001`)           |
+| `ANTHROPIC_MODEL`           | Modello Claude (default `claude-haiku-5-5`)                    |
+| `CLAUDE_EFFORT`             | Haiku 5.x: effort `low` (default), `medium` o `high`; ragionamento sempre spento |
 | `CLAUDE_TIMEOUT_MS`         | Timeout della risposta di Claude in ms (default 8000)          |
 | `CLAUDE_MAX_TOKENS`         | Lunghezza massima della risposta (default 300)                 |
 | `CONVERSATION_MAX_TURNS`    | Domande massime per chiamata (default 10)                      |
@@ -413,6 +418,9 @@ npm run simula  # chiamata simulata da terminale con Claude vero
 | `REPORT_MODEL`              | Modello Claude per l'analisi delle richieste (default Haiku 4.5) |
 | `VOICE_STREAMING`           | `true` = voce in streaming con ConversationRelay (default spenta) |
 | `RELAY_SILENZIO_MS`         | Attesa in streaming prima di "è ancora in linea?" (default 10000) |
+| `RELAY_INTERRUPT_SENSITIVITY` | Streaming: `low` (default), `medium`, `high`. Con `high` basta un rumore per interrompere |
+| `RELAY_INTERRUPTIBLE`       | Streaming: `speech` (default) o `none` (il cliente non può interrompere) |
+| `RELAY_ECHO_FILTER`         | Streaming: scarta l'eco della voce del bot (default `true`)    |
 | `RELAY_TTS_PROVIDER` / `RELAY_VOICE` | Voce in streaming, se diversa da quella ricavata da `TTS_VOICE` |
 | `DEMO_PHONE_NUMBER`         | Numero Twilio della linea demo pubblica (vuoto = nessuna demo)  |
 | `DEMO_MAX_TURNS`            | Domande massime per chiamata sulla linea demo (default 8)       |

@@ -13,7 +13,7 @@ delete process.env.CALLBACK_EMAIL_TO;
 
 const twilio = require('twilio');
 const { createApp } = require('../server');
-const { creaAssistente, estraiRichiamata, SYSTEM_PROMPT, SYSTEM_PROMPT_SENZA_RICHIAMATA } = require('../src/claude');
+const { creaAssistente, estraiRichiamata, SYSTEM_PROMPT, SYSTEM_PROMPT_SENZA_RICHIAMATA, testoSistema } = require('../src/claude');
 const { componiEmail, creaNotificatoreRichiamata } = require('../src/notifiche/email-richiamata');
 const { creaMetriche } = require('../src/dashboard/metriche');
 const { RICHIESTA_DOPO_SILENZIO } = require('../src/centralino/messaggi');
@@ -111,9 +111,9 @@ describe('richiamata', () => {
       const conferma = await parla('Sì, è corretto');
 
       // Il numero del chiamante arriva a Claude già scritto a parole.
-      assert.match(richieste[3].system, /Numero da cui chiama il cliente, da leggere così: "tre tre tre, uno due tre, quattro cinque sei sette"/);
-      assert.ok(richieste[3].system.includes('Richiamata dalla reception:'));
-      assert.ok(richieste[3].system.startsWith(SYSTEM_PROMPT));
+      assert.match(testoSistema(richieste[3].system), /Numero da cui chiama il cliente, da leggere così: "tre tre tre, uno due tre, quattro cinque sei sette"/);
+      assert.ok(testoSistema(richieste[3].system).includes('Richiamata dalla reception:'));
+      assert.ok(testoSistema(richieste[3].system).startsWith(SYSTEM_PROMPT));
 
       // Al chiamante arriva solo il testo parlato, poi l'ascolto continua.
       assert.equal(conferma.status, 200);
@@ -182,8 +182,8 @@ describe('richiamata', () => {
     await conServer({ assistente, trasportoEmail: smtpFinto() }, async (parla) => {
       await parla('Mario Rossi', { from: '+3907611564612' });
     });
-    assert.match(richieste[0].system, /Il numero da cui chiama il cliente non è disponibile/);
-    const datiChiamata = richieste[0].system.split('<dati_chiamata>')[1];
+    assert.match(testoSistema(richieste[0].system), /Il numero da cui chiama il cliente non è disponibile/);
+    const datiChiamata = testoSistema(richieste[0].system).split('<dati_chiamata>')[1];
     assert.doesNotMatch(datiChiamata, /da leggere così/);
   });
 
@@ -202,7 +202,7 @@ describe('richiamata', () => {
     assert.ok(evento);
     assert.equal(evento.motivo, 'smtp_non_configurato');
     // Senza SMTP a Claude non arriva nessuna istruzione sulla richiamata.
-    assert.ok(richieste[0].system.startsWith(SYSTEM_PROMPT_SENZA_RICHIAMATA));
+    assert.ok(testoSistema(richieste[0].system).startsWith(SYSTEM_PROMPT_SENZA_RICHIAMATA));
     assert.equal(evento.chiamataId, 'CA_richiamata');
     assert.doesNotMatch(log.join('\n'), /Mario|3331234567|Gruppo/);
   });
@@ -365,9 +365,9 @@ describe('verifica dell\'accesso SMTP', () => {
       await parla('Grazie');
     });
     assert.equal(smtp.verifiche, 3);
-    assert.ok(richieste[0].system.startsWith(SYSTEM_PROMPT));
-    assert.ok(richieste[1].system.startsWith(SYSTEM_PROMPT_SENZA_RICHIAMATA));
-    assert.ok(richieste[2].system.startsWith(SYSTEM_PROMPT));
+    assert.ok(testoSistema(richieste[0].system).startsWith(SYSTEM_PROMPT));
+    assert.ok(testoSistema(richieste[1].system).startsWith(SYSTEM_PROMPT_SENZA_RICHIAMATA));
+    assert.ok(testoSistema(richieste[2].system).startsWith(SYSTEM_PROMPT));
     // Nei log solo i cambi di stato, con codici tecnici e senza il messaggio del server SMTP.
     const errori = eventi().filter((e) => e.evento === 'smtp_verifica_errore');
     assert.equal(errori.length, 1);
@@ -389,8 +389,8 @@ describe('verifica dell\'accesso SMTP', () => {
       assert.equal(app.locals.notificatore.disponibile(), false);
       await parla('Buongiorno', { callSid: 'CA_successiva' });
     });
-    assert.ok(richieste[0].system.startsWith(SYSTEM_PROMPT));
-    assert.ok(richieste[1].system.startsWith(SYSTEM_PROMPT_SENZA_RICHIAMATA));
+    assert.ok(testoSistema(richieste[0].system).startsWith(SYSTEM_PROMPT));
+    assert.ok(testoSistema(richieste[1].system).startsWith(SYSTEM_PROMPT_SENZA_RICHIAMATA));
     assert.ok(eventi().some((e) => e.evento === 'richiamata_email_errore' && e.codice === 'EAUTH'));
     assert.ok(eventi().some((e) => e.evento === 'smtp_verifica_errore' && e.codice === 'EAUTH'));
   });

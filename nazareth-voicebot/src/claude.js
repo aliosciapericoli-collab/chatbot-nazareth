@@ -7,9 +7,42 @@ const { knowledgeBase } = require('./knowledge-base');
 const TIMEZONE = process.env.TIMEZONE || 'Europe/Rome';
 
 // Modello Haiku più recente secondo https://platform.claude.com/docs/en/about-claude/models/overview
-const DEFAULT_MODEL = 'claude-haiku-4-5-20251001';
+const DEFAULT_MODEL = 'claude-haiku-5-5';
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_TOKENS = 300;
+// Livelli di effort compatibili con il ragionamento spento (xhigh e max lo richiedono acceso).
+const EFFORT_AMMESSI = new Set(['low', 'medium', 'high']);
+
+// Haiku 5.x ragiona per default prima di rispondere: al telefono è attesa in più per il
+// chiamante, e il ragionamento consumerebbe anche max_tokens. Si spegne e si tiene l'effort
+// basso, come raccomanda la guida per chat e richieste brevi.
+// https://platform.claude.com/docs/en/build-with-claude/effort
+function opzioniModello(model, effort = process.env.CLAUDE_EFFORT) {
+  if (!/^claude-haiku-5/.test(model)) return {};
+  const livello = EFFORT_AMMESSI.has(effort) ? effort : 'low';
+  return { thinking: { type: 'disabled' }, output_config: { effort: livello } };
+}
+
+// Il system prompt è la parte lunga e fissa (regole e base di conoscenza) più i dati della
+// chiamata, che cambiano ogni minuto. La parte fissa va in cache: dalla seconda battuta
+// Claude non la rielabora e la risposta parte prima.
+// https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+const INIZIO_DATI_CHIAMATA = '\n\n<dati_chiamata>';
+
+function bloccoSistema(testo) {
+  const i = testo.lastIndexOf(INIZIO_DATI_CHIAMATA);
+  const fisso = i === -1 ? testo : testo.slice(0, i);
+  const variabile = i === -1 ? '' : testo.slice(i);
+  return [
+    { type: 'text', text: fisso, cache_control: { type: 'ephemeral' } },
+    ...(variabile ? [{ type: 'text', text: variabile }] : []),
+  ];
+}
+
+// Testo completo del system prompt inviato, qualunque sia la forma (per test e controlli).
+function testoSistema(system) {
+  return Array.isArray(system) ? system.map((b) => b.text).join('') : system;
+}
 
 // Il modello lo aggiunge in fondo quando la conversazione è finita.
 const FINE_CONVERSAZIONE = '[FINE]';
@@ -227,6 +260,7 @@ function creaAssistente({
   let anthropic = client;
   const perNome = new Map(strumenti.map((s) => [s.definizione.name, s]));
   const tools = strumenti.map((s) => s.definizione);
+  const opzioni = opzioniModello(model);
 
   async function chiama(params) {
     // Creato al primo uso: senza credenziali l'errore finisce nel messaggio di ripiego.
@@ -244,7 +278,7 @@ function creaAssistente({
     try {
       const response = await Promise.race([
         anthropic.messages.create(
-          { model, ...params, ...(tools.length ? { tools } : {}) },
+          { model, ...opzioni, ...params, ...(tools.length ? { tools } : {}) },
           { signal: controller.signal, timeout: timeoutMs, maxRetries: 0 }
         ),
         scadenza,
@@ -295,7 +329,7 @@ function creaAssistente({
   }
 
   async function rispondi(messages, datiChiamata = {}) {
-    const system = sistema(datiChiamata);
+    const system = bloccoSistema(sistema(datiChiamata));
     const response = await chiama({ max_tokens: maxTokens, system, messages });
 
     const richieste = response.content.filter((b) => b.type === 'tool_use');
@@ -346,6 +380,9 @@ module.exports = {
   SYSTEM_PROMPT,
   SYSTEM_PROMPT_SENZA_RICHIAMATA,
   DEFAULT_MODEL,
+  opzioniModello,
+  bloccoSistema,
+  testoSistema,
   estraiRichiamata,
   estraiMancante,
   contestoChiamata,

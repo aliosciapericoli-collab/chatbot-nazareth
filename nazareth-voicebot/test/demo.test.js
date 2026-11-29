@@ -12,6 +12,7 @@ delete process.env.DATABASE_URL;
 
 const twilio = require('twilio');
 const { createApp } = require('../server');
+const { testoSistema } = require('../src/claude');
 const { creaMetriche } = require('../src/dashboard/metriche');
 const { creaAssistenteDemo, MESSAGGI_DEMO, PROMPT_DEMO, stessoNumero } = require('../src/demo/linea-demo');
 
@@ -110,7 +111,7 @@ describe('linea demo', () => {
 
     // Il prompt della demo non contiene nulla del cliente vero.
     const inviato = clientDemo.richieste[0];
-    assert.doesNotMatch(inviato.system, /Nazareth|nazareth|Viterbo/);
+    assert.doesNotMatch(testoSistema(inviato.system), /Nazareth|nazareth|Viterbo/);
     assert.equal(inviato.tools, undefined);
   });
 

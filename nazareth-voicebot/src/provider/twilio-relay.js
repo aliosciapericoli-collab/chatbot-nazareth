@@ -56,7 +56,14 @@ function twimlRelay({ wssUrl, benvenuto, gettone, lingua, config }) {
     transcriptionProvider: config.transcriptionProvider || 'Google',
     // Il benvenuto contiene la dichiarazione di assistente virtuale: si ascolta per intero.
     welcomeGreetingInterruptible: 'none',
-    interruptible: 'speech',
+    interruptible: config.interrompibile || 'speech',
+    // Con "high" (default di Twilio) bastava un rumore per troncare la risposta. "low" vuole
+    // parlato più lungo e riconosciuto con sicurezza prima di interrompere.
+    interruptSensitivity: config.sensibilitaInterruzione || 'low',
+    // La chiamata passa da fisso → 06 → ponte Asterisk → Twilio: l'eco della voce del bot
+    // può tornare indietro e sembrare il cliente che parla. Le parole uguali a quelle del bot
+    // vengono scartate.
+    echoPromptFiltering: config.filtroEco !== false,
     ...(config.ttsProvider ? { ttsProvider: config.ttsProvider } : {}),
     ...(config.voice ? { voice: config.voice } : {}),
   };

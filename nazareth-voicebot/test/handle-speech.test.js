@@ -11,7 +11,7 @@ process.env.RECEPTION_MODE = 'chiusa';
 const twilio = require('twilio');
 const Anthropic = require('@anthropic-ai/sdk');
 const { createApp, isReceptionChiusa, MESSAGGIO_RIPIEGO } = require('../server');
-const { creaAssistente, SYSTEM_PROMPT, SYSTEM_PROMPT_SENZA_RICHIAMATA, DEFAULT_MODEL } = require('../src/claude');
+const { creaAssistente, SYSTEM_PROMPT, SYSTEM_PROMPT_SENZA_RICHIAMATA, DEFAULT_MODEL, testoSistema } = require('../src/claude');
 const { creaConversationStore } = require('../src/conversation-store');
 const { knowledgeBase } = require('../src/knowledge-base');
 
@@ -84,9 +84,9 @@ describe('POST /handle-speech', () => {
     const [{ params, options }] = clientCorrente.richieste;
     assert.equal(params.model, DEFAULT_MODEL);
     // Senza SMTP il prompt non contiene la richiamata.
-    assert.ok(params.system.startsWith(SYSTEM_PROMPT_SENZA_RICHIAMATA));
-    assert.match(params.system, /<dati_chiamata>\nOggi è \S+ \d+ \S+ \d{4} \(\d{4}-\d{2}-\d{2}\)/);
-    assert.doesNotMatch(params.system.split("<dati_chiamata>")[1], /Numero da cui chiama/);
+    assert.ok(testoSistema(params.system).startsWith(SYSTEM_PROMPT_SENZA_RICHIAMATA));
+    assert.match(testoSistema(params.system), /<dati_chiamata>\nOggi è \S+ \d+ \S+ \d{4} \(\d{4}-\d{2}-\d{2}\)/);
+    assert.doesNotMatch(testoSistema(params.system).split("<dati_chiamata>")[1], /Numero da cui chiama/);
     assert.ok(params.max_tokens <= 300);
     assert.deepEqual(params.messages, [{ role: 'user', content: 'Avete il parcheggio?' }]);
     assert.equal(options.maxRetries, 0);
