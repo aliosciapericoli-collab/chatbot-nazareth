@@ -133,9 +133,10 @@ richiamate, archivio e demo.
 - **Voce:** ricavata da `TTS_VOICE` (`Google.it-IT-Chirp3-HD-Aoede` → provider Google, voce
   `it-IT-Chirp3-HD-Aoede`); si può forzare con `RELAY_TTS_PROVIDER` e `RELAY_VOICE`.
 
-- **Interruzioni:** `interruptSensitivity="low"` e `echoPromptFiltering="true"` per default, così un rumore o l'eco
-  della linea non troncano la risposta. Si regolano con `RELAY_INTERRUPT_SENSITIVITY`,
-  `RELAY_INTERRUPTIBLE` e `RELAY_ECHO_FILTER`.
+- **Interruzioni e ascolto:** `interruptSensitivity="medium"` e `reportInputDuringAgentSpeech="speech"`: un rumore
+  tronca meno la risposta, ma quello che il cliente dice mentre il bot parla arriva comunque. I versi senza
+  parole ("ehm", "mh") si ignorano. Si regolano con `RELAY_INTERRUPT_SENSITIVITY`, `RELAY_INTERRUPTIBLE`,
+  `RELAY_INPUT_DURING_SPEECH` e `RELAY_ECHO_FILTER`.
 
 Per tornare indietro basta `VOICE_STREAMING=false` (o toglierla): nessun'altra modifica.
 
@@ -418,9 +419,11 @@ npm run simula  # chiamata simulata da terminale con Claude vero
 | `REPORT_MODEL`              | Modello Claude per l'analisi delle richieste (default Haiku 4.5) |
 | `VOICE_STREAMING`           | `true` = voce in streaming con ConversationRelay (default spenta) |
 | `RELAY_SILENZIO_MS`         | Attesa in streaming prima di "è ancora in linea?" (default 10000) |
-| `RELAY_INTERRUPT_SENSITIVITY` | Streaming: `low` (default), `medium`, `high`. Con `high` basta un rumore per interrompere |
+| `RELAY_INTERRUPT_SENSITIVITY` | Streaming: `medium` (default), `low`, `high`. Con `high` basta un rumore per interrompere, con `low` il bot diventa sordo |
 | `RELAY_INTERRUPTIBLE`       | Streaming: `speech` (default) o `none` (il cliente non può interrompere) |
-| `RELAY_ECHO_FILTER`         | Streaming: scarta l'eco della voce del bot (default `true`)    |
+| `RELAY_INPUT_DURING_SPEECH` | Streaming: `speech` (default) = ascolta anche mentre il bot parla; `none` = scarta |
+| `RELAY_ECHO_FILTER`         | Streaming: scarta l'eco della voce del bot (default `false`)   |
+| `RELAY_TRANSCRIPTION_PROVIDER` / `RELAY_SPEECH_MODEL` | Streaming: trascrizione (default Google) |
 | `RELAY_TTS_PROVIDER` / `RELAY_VOICE` | Voce in streaming, se diversa da quella ricavata da `TTS_VOICE` |
 | `DEMO_PHONE_NUMBER`         | Numero Twilio della linea demo pubblica (vuoto = nessuna demo)  |
 | `DEMO_MAX_TURNS`            | Domande massime per chiamata sulla linea demo (default 8)       |

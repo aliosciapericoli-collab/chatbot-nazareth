@@ -18,16 +18,23 @@ const PROVIDER = {
         ...(process.env.RELAY_VOICE ? { voice: process.env.RELAY_VOICE } : {}),
         silenzioMs: Number.parseInt(process.env.RELAY_SILENZIO_MS, 10) || undefined,
         // Regolabili da Render senza toccare il codice.
-        // RELAY_INTERRUPT_SENSITIVITY: low (default) | medium | high
+        // RELAY_INTERRUPT_SENSITIVITY: medium (default) | low | high
         // RELAY_INTERRUPTIBLE: speech (default) | none (il cliente non può interrompere) | any | dtmf
-        // RELAY_ECHO_FILTER: true (default) | false
+        // RELAY_INPUT_DURING_SPEECH: speech (default: si ascolta anche mentre il bot parla) | none
+        // RELAY_ECHO_FILTER: false (default) | true
+        // RELAY_TRANSCRIPTION_PROVIDER / RELAY_SPEECH_MODEL: trascrizione (default Google)
         sensibilitaInterruzione: ['low', 'medium', 'high'].includes(process.env.RELAY_INTERRUPT_SENSITIVITY)
           ? process.env.RELAY_INTERRUPT_SENSITIVITY
-          : 'low',
+          : 'medium',
         interrompibile: ['none', 'dtmf', 'speech', 'any'].includes(process.env.RELAY_INTERRUPTIBLE)
           ? process.env.RELAY_INTERRUPTIBLE
           : 'speech',
-        filtroEco: process.env.RELAY_ECHO_FILTER !== 'false',
+        ascoltoDuranteRisposta: ['none', 'dtmf', 'speech', 'any'].includes(process.env.RELAY_INPUT_DURING_SPEECH)
+          ? process.env.RELAY_INPUT_DURING_SPEECH
+          : 'speech',
+        filtroEco: process.env.RELAY_ECHO_FILTER === 'true',
+        ...(process.env.RELAY_TRANSCRIPTION_PROVIDER ? { transcriptionProvider: process.env.RELAY_TRANSCRIPTION_PROVIDER } : {}),
+        ...(process.env.RELAY_SPEECH_MODEL ? { speechModel: process.env.RELAY_SPEECH_MODEL } : {}),
       },
     }),
 };

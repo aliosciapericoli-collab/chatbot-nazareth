@@ -10,7 +10,7 @@ const {
   SYSTEM_PROMPT,
   DEFAULT_MODEL,
 } = require('../src/claude');
-const { twimlRelay } = require('../src/provider/twilio-relay');
+const { twimlRelay, SOLO_VERSO } = require('../src/provider/twilio-relay');
 
 function clientFinto(testo = 'Sì, il parcheggio è gratuito.') {
   const richieste = [];
@@ -76,21 +76,39 @@ describe('modello', () => {
 describe('streaming: interruzioni', () => {
   const base = { wssUrl: 'wss://x/relay', benvenuto: 'Ciao', gettone: 'g', lingua: 'it-IT' };
 
-  test('default: sensibilità bassa e filtro eco attivo', () => {
+  test('default: ascolta anche mentre parla, sensibilità media, niente filtro eco', () => {
     const twiml = twimlRelay({ ...base, config: {} });
     assert.match(twiml, /interruptible="speech"/);
-    assert.match(twiml, /interruptSensitivity="low"/);
-    assert.match(twiml, /echoPromptFiltering="true"/);
+    assert.match(twiml, /interruptSensitivity="medium"/);
+    assert.match(twiml, /reportInputDuringAgentSpeech="speech"/);
+    assert.match(twiml, /echoPromptFiltering="false"/);
     assert.match(twiml, /welcomeGreetingInterruptible="none"/);
+    assert.match(twiml, /transcriptionProvider="Google"/);
+    assert.doesNotMatch(twiml, /speechModel=/);
   });
 
   test('regolabili dalla configurazione', () => {
     const twiml = twimlRelay({
       ...base,
-      config: { sensibilitaInterruzione: 'medium', interrompibile: 'none', filtroEco: false },
+      config: {
+        sensibilitaInterruzione: 'low',
+        interrompibile: 'none',
+        ascoltoDuranteRisposta: 'none',
+        filtroEco: true,
+        transcriptionProvider: 'Deepgram',
+        speechModel: 'nova-3-general',
+      },
     });
     assert.match(twiml, /interruptible="none"/);
-    assert.match(twiml, /interruptSensitivity="medium"/);
-    assert.match(twiml, /echoPromptFiltering="false"/);
+    assert.match(twiml, /interruptSensitivity="low"/);
+    assert.match(twiml, /reportInputDuringAgentSpeech="none"/);
+    assert.match(twiml, /echoPromptFiltering="true"/);
+    assert.match(twiml, /transcriptionProvider="Deepgram"/);
+    assert.match(twiml, /speechModel="nova-3-general"/);
+  });
+
+  test('i versi senza parole non contano come risposta, sì e no sì', () => {
+    for (const v of ['', ' ', 'Ehm.', 'eh', 'mh', 'Mmh...', 'uhm', 'ah!', '…']) assert.ok(SOLO_VERSO.test(v), v);
+    for (const v of ['Sì.', 'no', 'Ok', 'Grazie', 'E la colazione?', 'Ah, perfetto']) assert.ok(!SOLO_VERSO.test(v), v);
   });
 });

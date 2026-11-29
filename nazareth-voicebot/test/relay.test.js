@@ -14,7 +14,7 @@ const twilio = require('twilio');
 const WebSocket = require('ws');
 const { createApp } = require('../server');
 const { creaProviderTwilio } = require('../src/provider/twilio');
-const { creaGettone, gettoneValido, voceRelay } = require('../src/provider/twilio-relay');
+const { creaGettone, gettoneValido, voceRelay, MS_PER_CARATTERE } = require('../src/provider/twilio-relay');
 
 function attendi(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -97,7 +97,7 @@ describe('voce in streaming', () => {
     assert.deepEqual(s.ricevuti[0], { type: 'text', token: 'La colazione è dalle sette e trenta.', last: true });
 
     // Nessuna risposta del cliente: dopo l'attesa arriva "è ancora in linea?".
-    await attendi(150 + 'La colazione è dalle sette e trenta.'.length * 60 + 150);
+    await attendi(150 + 'La colazione è dalle sette e trenta.'.length * MS_PER_CARATTERE + 150);
     assert.match(s.ricevuti[1].token, /ancora in linea/);
 
     s.invia({ type: 'prompt', voicePrompt: 'No grazie, arrivederci', last: true });

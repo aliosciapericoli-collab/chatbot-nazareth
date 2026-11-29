@@ -14,6 +14,11 @@ const twilio = require('twilio');
 const { WebSocketServer } = require('ws');
 
 const PERCORSO_WS = '/relay';
+// Versi senza contenuto ("ehm", "mh", "ah"): arrivano anche mentre il bot parla e non meritano
+// una risposta. "Sì", "no", "ok" invece restano risposte vere.
+const SOLO_VERSO = /^[\s.,;:!?…-]*(?:e+h*m*|m+h*|u+h+m*|a+h+|o+h+)?[\s.,;:!?…-]*$/i;
+// Millisecondi di parlato per carattere, per sapere quando il bot ha finito di leggere.
+const MS_PER_CARATTERE = 75;
 const PERCORSO_FINE = '/relay-fine';
 const VALIDITA_GETTONE_MS = 2 * 60 * 1000;
 const ATTESA_SETUP_MS = 10000;
@@ -54,16 +59,20 @@ function twimlRelay({ wssUrl, benvenuto, gettone, lingua, config }) {
     url: wssUrl,
     language: lingua,
     transcriptionProvider: config.transcriptionProvider || 'Google',
+    ...(config.speechModel ? { speechModel: config.speechModel } : {}),
     // Il benvenuto contiene la dichiarazione di assistente virtuale: si ascolta per intero.
     welcomeGreetingInterruptible: 'none',
     interruptible: config.interrompibile || 'speech',
-    // Con "high" (default di Twilio) bastava un rumore per troncare la risposta. "low" vuole
-    // parlato più lungo e riconosciuto con sicurezza prima di interrompere.
-    interruptSensitivity: config.sensibilitaInterruzione || 'low',
-    // La chiamata passa da fisso → 06 → ponte Asterisk → Twilio: l'eco della voce del bot
-    // può tornare indietro e sembrare il cliente che parla. Le parole uguali a quelle del bot
-    // vengono scartate.
-    echoPromptFiltering: config.filtroEco !== false,
+    // "high" (default di Twilio): bastava un rumore per troncare la risposta. "low": il bot
+    // diventava sordo (prova del 29/11). "medium" è il compromesso consigliato da Twilio.
+    interruptSensitivity: config.sensibilitaInterruzione || 'medium',
+    // Quello che il cliente dice mentre il bot parla arriva comunque al server, anche se non
+    // interrompe la voce: con il default di Twilio ("none") veniva buttato via e il bot,
+    // non ricevendo nulla, chiedeva "è ancora in linea?".
+    reportInputDuringAgentSpeech: config.ascoltoDuranteRisposta || 'speech',
+    // Scarta dalla trascrizione le parole uguali a quelle del bot (eco della linea). Spento per
+    // default: può scartare anche parole vere del cliente.
+    echoPromptFiltering: config.filtroEco === true,
     ...(config.ttsProvider ? { ttsProvider: config.ttsProvider } : {}),
     ...(config.voice ? { voice: config.voice } : {}),
   };
@@ -126,12 +135,12 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
           detto += azione.testo;
         } else if (azione.tipo === 'ascolta') {
           // Se il cliente non dice nulla, dopo la risposta arriva il silenzio del centralino.
-          // Il tempo tiene conto della frase ancora da leggere (circa 60 ms a carattere).
+          // Il tempo tiene conto della frase ancora da leggere (circa 75 ms a carattere).
           fermaSilenzio();
           const contesto = azione.contesto;
           timerSilenzio = setTimeout(() => {
             accoda(() => centralino().gestisci(evento({ tipo: 'silenzio', contesto })));
-          }, silenzioMs + detto.length * 60);
+          }, silenzioMs + detto.length * MS_PER_CARATTERE);
           timerSilenzio.unref?.();
         } else if (azione.tipo === 'prosegui') {
           // Verifica in corso: il WebSocket non ha il limite dei 15 secondi, si aspetta qui.
@@ -175,6 +184,7 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
       switch (msg.type) {
         case 'prompt':
           if (msg.last === false) return;
+          if (SOLO_VERSO.test(String(msg.voicePrompt ?? ''))) return;
           fermaSilenzio();
           accoda(() => centralino().gestisci(evento({ tipo: 'parlato', testo: msg.voicePrompt || '' })));
           break;
@@ -216,6 +226,8 @@ module.exports = {
   voceRelay,
   twimlRelay,
   creaServerRelay,
+  SOLO_VERSO,
+  MS_PER_CARATTERE,
   PERCORSO_WS,
   PERCORSO_FINE,
 };

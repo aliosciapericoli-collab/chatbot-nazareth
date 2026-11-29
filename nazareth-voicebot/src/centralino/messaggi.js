@@ -30,7 +30,8 @@ const INTRO = creaIntro();
 const RICHIESTA_DOPO_SILENZIO = {
   chiusa: 'Mi scusi, non ho sentito. Come posso aiutarla?',
   occupata: 'Mi scusi, non ho sentito. Come posso aiutarla?',
-  continua: 'È ancora in linea? Posso esserle utile in altro?',
+  // Solo la domanda di presenza: "Posso esserle utile in altro?" chiude già ogni risposta.
+  continua: 'È ancora in linea?',
 };
 
 const CONTATTI_PARLATI =

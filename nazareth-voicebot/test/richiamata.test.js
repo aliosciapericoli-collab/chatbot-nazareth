@@ -320,7 +320,7 @@ describe('richiamata: funzioni di supporto', () => {
     assert.match(SYSTEM_PROMPT, /Fai questa offerta una sola volta per chiamata\./);
     assert.doesNotMatch(SYSTEM_PROMPT_SENZA_RICHIAMATA, /Prima di salutarla/);
     assert.match(SYSTEM_PROMPT, /Chiudi con: "Posso esserle utile in altro\?"/);
-    assert.equal(RICHIESTA_DOPO_SILENZIO.continua, 'È ancora in linea? Posso esserle utile in altro?');
+    assert.equal(RICHIESTA_DOPO_SILENZIO.continua, 'È ancora in linea?');
   });
 
   test('il prompt descrive la richiamata e mantiene i limiti', () => {
