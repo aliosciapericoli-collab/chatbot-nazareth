@@ -4,25 +4,18 @@
 // è finito in segreteria), poi in una frase la dichiarazione di assistente virtuale (art. 50
 // AI Act, obbligatoria dal 2 agosto 2026) e l'avviso di trascrizione, infine l'invito a parlare.
 // Non si dice più "la reception è chiusa/occupata": suona come una segreteria telefonica.
+// Il periodo di conservazione non si dice a voce (scelta del 29/11/2026: allungava il
+// benvenuto); va indicato nell'informativa privacy.
 const AVVISO_TRASCRIZIONE = 'La chiamata viene trascritta automaticamente.';
-
-// Giorni di conservazione detti a voce; per altri valori si resta generici.
-const GIORNI_A_PAROLE = { 7: 'sette', 15: 'quindici', 30: 'trenta', 60: 'sessanta', 90: 'novanta', 180: 'centottanta', 365: 'trecentosessantacinque' };
-
-// Con l'archivio attivo il chiamante sa anche che la conversazione viene conservata, e per quanto.
-function avvisoTrascrizione(giorniConservazione = 0) {
-  if (!giorniConservazione) return AVVISO_TRASCRIZIONE;
-  const periodo = GIORNI_A_PAROLE[giorniConservazione] ? `per ${GIORNI_A_PAROLE[giorniConservazione]} giorni` : 'per un periodo limitato';
-  return `La chiamata viene trascritta e conservata ${periodo}.`;
-}
 
 // Cosa si può chiedere: solo argomenti coperti dalla base di conoscenza o dalla verifica WuBook.
 // "Prenotazioni" no: il bot non prenota, darebbe un'aspettativa sbagliata.
 const OFFERTA = 'Nazareth Residence: disponibilità, prezzi e informazioni, le rispondo subito.';
 const INVITO = 'Mi dica pure.';
 
-function creaIntro(giorniConservazione = 0) {
-  const avviso = avvisoTrascrizione(giorniConservazione);
+// giorniConservazione resta nella firma per compatibilità: il testo non cambia.
+function creaIntro(_giorniConservazione = 0) {
+  const avviso = AVVISO_TRASCRIZIONE;
   const dichiarazione = `Sono l'assistente virtuale e ${avviso.charAt(0).toLowerCase()}${avviso.slice(1)}`;
   const benvenuto = `${OFFERTA} ${dichiarazione} ${INVITO}`;
   return {

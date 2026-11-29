@@ -59,10 +59,10 @@ describe('archivio: senza database', () => {
     }
   });
 
-  test('con l\'archivio attivo il chiamante sente per quanto viene conservata la conversazione', () => {
-    assert.match(creaIntro(90).chiusa, /Sono l'assistente virtuale e la chiamata viene trascritta e conservata per novanta giorni\. Mi dica pure\.$/);
-    assert.match(creaIntro(45).occupata, /conservata per un periodo limitato\./);
-    assert.doesNotMatch(INTRO.chiusa, /conservata/);
+  test('con l\'archivio attivo il benvenuto resta breve: niente periodo di conservazione a voce', () => {
+    assert.match(creaIntro(90).chiusa, /Sono l'assistente virtuale e la chiamata viene trascritta automaticamente\. Mi dica pure\.$/);
+    assert.equal(creaIntro(90).chiusa, INTRO.chiusa);
+    assert.doesNotMatch(creaIntro(45).occupata, /conservata|giorni/);
   });
 
   test('il centralino passa all\'archivio ogni battuta, nell\'ordine, e un errore non tocca la chiamata', async () => {
