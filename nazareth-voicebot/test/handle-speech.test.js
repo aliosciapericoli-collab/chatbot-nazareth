@@ -256,7 +256,7 @@ describe('accoglienza e regole', () => {
   });
 
   test('il prompt contiene le regole su prenotazioni, self check-in, operatore e frasi incomprensibili', () => {
-    assert.match(SYSTEM_PROMPT, /Non prendere prenotazioni/);
+    assert.match(SYSTEM_PROMPT, /Non dire mai che una prenotazione è fatta o confermata e non bloccare camere/);
     assert.match(SYSTEM_PROMPT, /non dire mai che il chiamante può fare il check-in adesso/);
     assert.match(SYSTEM_PROMPT, /entro le venti/);
     assert.match(SYSTEM_PROMPT, /nessun operatore è disponibile/);

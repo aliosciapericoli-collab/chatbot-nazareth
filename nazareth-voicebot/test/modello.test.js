@@ -30,14 +30,14 @@ describe('modello', () => {
     assert.equal(DEFAULT_MODEL, 'claude-haiku-5-5');
   });
 
-  test('Haiku 5.x: ragionamento spento ed effort basso', () => {
+  test('Haiku 5.x: ragionamento spento ed effort medium', () => {
     assert.deepEqual(opzioniModello('claude-haiku-5-5'), {
       thinking: { type: 'disabled' },
-      output_config: { effort: 'low' },
+      output_config: { effort: 'medium' },
     });
-    assert.deepEqual(opzioniModello('claude-haiku-5-5', 'medium').output_config, { effort: 'medium' });
-    // xhigh e max non sono compatibili con il ragionamento spento: si torna a low.
-    assert.deepEqual(opzioniModello('claude-haiku-5-5', 'max').output_config, { effort: 'low' });
+    assert.deepEqual(opzioniModello('claude-haiku-5-5', 'low').output_config, { effort: 'low' });
+    // xhigh e max non sono compatibili con il ragionamento spento: si torna a medium.
+    assert.deepEqual(opzioniModello('claude-haiku-5-5', 'max').output_config, { effort: 'medium' });
   });
 
   test('modelli precedenti: nessun parametro nuovo (non darebbero errore 400)', () => {
@@ -53,7 +53,7 @@ describe('modello', () => {
     const [params] = client.richieste;
     assert.equal(params.model, 'claude-haiku-5-5');
     assert.deepEqual(params.thinking, { type: 'disabled' });
-    assert.deepEqual(params.output_config, { effort: 'low' });
+    assert.deepEqual(params.output_config, { effort: 'medium' });
     assert.equal(params.temperature, undefined);
 
     assert.ok(Array.isArray(params.system));
@@ -62,6 +62,15 @@ describe('modello', () => {
     assert.equal(fisso.text, SYSTEM_PROMPT);
     assert.ok(variabile.text.startsWith('\n\n<dati_chiamata>'));
     assert.equal(variabile.cache_control, undefined);
+  });
+
+  test('tempi della richiamata secondo l\'orario della reception', () => {
+    const { contestoChiamata } = require('../src/claude');
+    // 10:00 a Roma: reception aperta ma occupata.
+    assert.match(contestoChiamata({ adesso: Date.parse('2026-11-29T09:00:00Z') }), /appena possibile, in giornata/);
+    // 23:00 a Roma: reception chiusa.
+    assert.match(contestoChiamata({ adesso: Date.parse('2026-11-29T22:00:00Z') }), /dalle sette e trenta del mattino/);
+    assert.doesNotMatch(contestoChiamata({ richiamataDisponibile: false }), /Tempi della richiamata/);
   });
 
   test('bloccoSistema non perde né aggiunge testo', () => {

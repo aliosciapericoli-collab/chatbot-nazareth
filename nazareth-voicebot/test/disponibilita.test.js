@@ -391,6 +391,6 @@ describe('prezzi al telefono (Twilio + Claude simulati)', () => {
     assert.ok(SYSTEM_PROMPT.includes(FRASE_TASSA));
     assert.ok(SYSTEM_PROMPT.includes(`Chiudi sempre la risposta con questa frase: "${FRASE_PREZZI}"`));
     assert.match(SYSTEM_PROMPT, /Per gruppi che occupano più di quattro camere non dare prezzi/);
-    assert.match(SYSTEM_PROMPT, /Non prendere prenotazioni, non confermarle e non bloccare camere/);
+    assert.match(SYSTEM_PROMPT, /Non dire mai che una prenotazione è fatta o confermata e non bloccare camere/);
   });
 });

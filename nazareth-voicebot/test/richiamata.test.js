@@ -314,9 +314,9 @@ describe('richiamata: funzioni di supporto', () => {
       assert.match(prompt, /non dire mai "Può essere utile in altro\?"/);
       assert.doesNotMatch(prompt, /può esserle utile|chiedi se può/);
     }
-    assert.match(SYSTEM_PROMPT, /di' che hai lasciato il messaggio e che dalle sette e trenta del mattino successivo la reception la richiama, oppure può richiamare lei, per confermare la prenotazione direttamente con l'operatore, poi aggiungi/);
+    assert.match(SYSTEM_PROMPT, /di' che hai lasciato il messaggio e quando la reception lo richiama, con i tempi dei dati della chiamata, poi aggiungi/);
     // Ultima offerta prima di chiudere, una sola volta e solo se non c'è già una richiamata.
-    assert.match(SYSTEM_PROMPT, /Prima di salutarla: se non riesce a prenotare dal sito, può lasciarmi nome e numero e dalle sette e trenta del mattino successivo la reception la richiama, oppure può richiamare lei, per confermare la prenotazione direttamente con l'operatore\. Vuole lasciare un messaggio\?/);
+    assert.match(SYSTEM_PROMPT, /Prima di salutarla: se vuole prenotare, mi lascia nome e numero e la reception la richiama per confermare\. Vuole lasciare un messaggio\?/);
     assert.match(SYSTEM_PROMPT, /Fai questa offerta una sola volta per chiamata\./);
     assert.doesNotMatch(SYSTEM_PROMPT_SENZA_RICHIAMATA, /Prima di salutarla/);
     assert.match(SYSTEM_PROMPT, /Chiudi con: "Posso esserle utile in altro\?"/);
@@ -324,9 +324,14 @@ describe('richiamata: funzioni di supporto', () => {
   });
 
   test('il prompt descrive la richiamata e mantiene i limiti', () => {
-    assert.match(SYSTEM_PROMPT, /Se vuole, mi lascia nome e numero e dalle sette e trenta del mattino successivo la reception la richiama, oppure può richiamare lei, per confermare la prenotazione direttamente con l'operatore\./);
+    assert.match(SYSTEM_PROMPT, /Se vuole, mi lascia nome e numero e la reception la richiama per confermare/);
+    // Chi vuole prenotare non viene mandato al sito all'inizio: il sito si dice alla fine.
+    assert.match(SYSTEM_PROMPT, /Chi vuole prenotare:\n- Comportati come un receptionist al banco, non come una segreteria: non mandare il chiamante al sito o su WhatsApp all'inizio\. Rispondi "Certo, mi dica\."/);
+    assert.match(SYSTEM_PROMPT, /Solo alla fine, quando il chiamante ha le informazioni che cercava o chiede come si prenota, spiega come formalizzare: "Per formalizzare la prenotazione può farla sul sito nazarethresidence punto com, oppure mi lascia nome e numero e la reception la richiama per confermarla"/);
+    assert.doesNotMatch(SYSTEM_PROMPT, /Per prenotare rimanda al sito/);
+    assert.match(SYSTEM_PROMPT_SENZA_RICHIAMATA, /Per formalizzare la prenotazione può farla sul sito nazarethresidence punto com oppure scrivere su WhatsApp/);
     assert.match(SYSTEM_PROMPT, /I suoi dati servono solo per ricontattarla\./);
-    assert.match(SYSTEM_PROMPT, /A parte "dalle sette e trenta del mattino successivo", non promettere mai un orario preciso di richiamata/);
+    assert.match(SYSTEM_PROMPT, /Non promettere mai un orario di richiamata diverso da quello dei dati della chiamata/);
     // Il vecchio orario non deve più comparire.
     assert.doesNotMatch(SYSTEM_PROMPT, /otto e trenta/);
     assert.match(SYSTEM_PROMPT, /Fuori dalla richiamata descritta più sotto, non chiedere né annotare nomi/);
