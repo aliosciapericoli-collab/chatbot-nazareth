@@ -18,7 +18,7 @@ function unaRiga(testo, max) {
  * @param {Array<{ role: string, content: string }>} dati.messages conversazione della chiamata
  * @param {number} dati.ricevutaIl timestamp della conferma
  */
-function componiEmail({ richiamata, numeroChiamante, messages, ricevutaIl, timezone = 'Europe/Rome' }) {
+function componiEmail({ richiamata, numeroChiamante, messages, ricevutaIl, tempi, timezone = 'Europe/Rome' }) {
   const nome = richiamata.nome || 'nome non rilevato';
   const quando = formatInTimeZone(new Date(ricevutaIl), timezone, 'dd/MM/yyyy HH:mm');
   const conversazione = messages
@@ -42,7 +42,9 @@ function componiEmail({ richiamata, numeroChiamante, messages, ricevutaIl, timez
     conversazione,
     '',
     '---',
-    'Al cliente è stato detto che dalle 7:30 del mattino successivo la reception lo richiama (senza un orario preciso),',
+    tempi
+      ? `Al cliente è stato detto che la reception lo richiama ${tempi} (senza un orario preciso),`
+      : 'Al cliente è stato detto quando la reception lo richiama (senza un orario preciso),',
     'oppure che può richiamare lui, per confermare la prenotazione direttamente con l\'operatore,',
     'e che i suoi dati servono solo per ricontattarlo.',
     'Dopo la richiamata cancellate questa email.'

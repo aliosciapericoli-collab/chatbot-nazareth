@@ -276,9 +276,18 @@ describe('richiamata: funzioni di supporto', () => {
     assert.doesNotMatch(subject, /[\r\n]/);
     assert.match(text, /Data e ora: 24\/09\/2026 22:05 \(ora di Roma\)/);
     assert.match(text, /Numero da richiamare: \(non rilevato: vedi conversazione\)/);
-    // L'email riporta alla reception la stessa promessa fatta al cliente.
-    assert.match(text, /Al cliente è stato detto che dalle 7:30 del mattino successivo la reception lo richiama \(senza un orario preciso\),\noppure che può richiamare lui, per confermare la prenotazione direttamente con l'operatore,/);
+    // Senza tempi indicati l'email resta generica.
+    assert.match(text, /Al cliente è stato detto quando la reception lo richiama \(senza un orario preciso\),\noppure che può richiamare lui/);
     assert.doesNotMatch(text, /8:30/);
+    // L'email riporta alla reception la stessa promessa fatta al cliente.
+    const conTempi = componiEmail({
+      richiamata: { nome: 'Mario', numero: '+393331234567', motivo: 'prenotazione' },
+      numeroChiamante: null,
+      messages: [],
+      ricevutaIl: Date.parse('2026-09-24T20:05:00Z'),
+      tempi: 'dalle sette e trenta del mattino',
+    });
+    assert.match(conTempi.text, /Al cliente è stato detto che la reception lo richiama dalle sette e trenta del mattino \(senza un orario preciso\)/);
   });
 
   test('lettura del numero a gruppi e numeri da non proporre', () => {

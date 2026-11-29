@@ -21,6 +21,7 @@ const { CLIENT_NAME } = require('./src/marchio');
 const { creaAssistenteDemo, MESSAGGI_DEMO, stessoNumero } = require('./src/demo/linea-demo');
 const { creaClientWuBook } = require('./src/disponibilita/wubook');
 const { creaStrumentoDisponibilita } = require('./src/disponibilita/strumento');
+const { creaRouterAgente } = require('./src/agente');
 
 const PORT = process.env.PORT || 3000;
 
@@ -68,8 +69,9 @@ function createApp({
 
   // Prezzi e disponibilità in tempo reale (WUBOOK_ENABLED=false per disattivarli).
   const disponibilitaAttiva = process.env.WUBOOK_ENABLED !== 'false';
+  const strumentoDisponibilita = disponibilitaAttiva ? creaStrumentoDisponibilita({ wubook, log }) : null;
   assistente ??= creaAssistente({
-    strumenti: disponibilitaAttiva ? [creaStrumentoDisponibilita({ wubook, log })] : [],
+    strumenti: strumentoDisponibilita ? [strumentoDisponibilita] : [],
   });
 
   const notificatore = creaNotificatoreRichiamata({
@@ -84,7 +86,12 @@ function createApp({
   });
 
   // L'email parte come prima; in archivio ne resta una copia identica, anche se non è partita.
-  const notificaRichiamata = async (dati) => {
+  const notificaRichiamata = async (datiRicevuti) => {
+    // Nell'email resta scritto cosa è stato promesso al cliente (di notte dalle 7:30, di giorno in giornata).
+    const dati = {
+      ...datiRicevuti,
+      tempi: datiRicevuti.tempi ?? (isReceptionChiusa() ? 'dalle sette e trenta del mattino' : 'appena possibile, in giornata'),
+    };
     const inviata = await notificatore.invia(dati);
     if (archivio.attivo) {
       const { subject, text } = componiEmail(dati);
@@ -208,6 +215,18 @@ function createApp({
       emailMancanti: segnalatoreMancanti.configurato ? destinatarioMancanti : null,
     }),
   }));
+
+  // Strumenti per l'agente vocale ElevenLabs (prezzi WuBook e richiamata), solo se attivati.
+  if (process.env.AGENTE_ATTIVO === 'true') {
+    app.use(creaRouterAgente({
+      token: process.env.AGENTE_TOKEN || null,
+      strumentoDisponibilita,
+      notificaRichiamata,
+      richiamataDisponibile: notificatore.disponibile,
+      isReceptionChiusa,
+      log,
+    }));
+  }
 
   app.use(provider.router(instradamento));
 
