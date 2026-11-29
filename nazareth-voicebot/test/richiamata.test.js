@@ -329,6 +329,9 @@ describe('richiamata: funzioni di supporto', () => {
     assert.match(SYSTEM_PROMPT, /Chi vuole prenotare:\n- Comportati come un receptionist al banco, non come una segreteria: non mandare il chiamante al sito o su WhatsApp all'inizio\. Rispondi "Certo, mi dica\."/);
     assert.match(SYSTEM_PROMPT, /Solo alla fine, quando il chiamante ha le informazioni che cercava o chiede come si prenota, spiega come formalizzare: "Per formalizzare la prenotazione può farla sul sito nazarethresidence punto com, oppure mi lascia nome e numero e la reception la richiama per confermarla"/);
     assert.doesNotMatch(SYSTEM_PROMPT, /Per prenotare rimanda al sito/);
+    // Gruppi grandi: niente conti al telefono, preventivo su misura con la richiamata.
+    assert.match(SYSTEM_PROMPT, /Gruppi di più di otto persone: non chiedere come distribuirle nelle camere, non fare conti e non usare lo strumento; dopo date e numero di persone di' che per i gruppi la reception prepara un preventivo su misura e offri subito la richiamata/);
+    assert.match(SYSTEM_PROMPT_SENZA_RICHIAMATA, /per i gruppi la reception prepara un preventivo su misura e rimanda all'email/);
     assert.match(SYSTEM_PROMPT_SENZA_RICHIAMATA, /Per formalizzare la prenotazione può farla sul sito nazarethresidence punto com oppure scrivere su WhatsApp/);
     assert.match(SYSTEM_PROMPT, /I suoi dati servono solo per ricontattarla\./);
     assert.match(SYSTEM_PROMPT, /Non promettere mai un orario di richiamata diverso da quello dei dati della chiamata/);

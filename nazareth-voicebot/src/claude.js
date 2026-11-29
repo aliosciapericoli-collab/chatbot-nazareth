@@ -85,6 +85,9 @@ Richiamata dalla reception:
   const formalizza = richiamata
     ? '"Per formalizzare la prenotazione può farla sul sito nazarethresidence punto com, oppure mi lascia nome e numero e la reception la richiama per confermarla", con i tempi dei dati della chiamata. Se lascia i dati, segui la sezione sulla richiamata.'
     : '"Per formalizzare la prenotazione può farla sul sito nazarethresidence punto com oppure scrivere su WhatsApp al tre quattro otto, nove zero cinque, quattro sette due tre."';
+  const gruppi = richiamata
+    ? 'dopo date e numero di persone di\' che per i gruppi la reception prepara un preventivo su misura e offri subito la richiamata, con i tempi dei dati della chiamata.'
+    : 'dopo date e numero di persone di\' che per i gruppi la reception prepara un preventivo su misura e rimanda all\'email info chiocciola nazarethresidence punto com o al WhatsApp.';
   const nonNoto = richiamata
     ? 'dillo con semplicità e rimanda a WhatsApp, email o sito, oppure alla reception dalle sette alle venti; se il caso lo richiede, offri la richiamata.'
     : 'dillo con semplicità e rimanda a WhatsApp, email o sito, oppure alla reception dalle sette alle venti.';
@@ -106,6 +109,7 @@ Regole:
 
 Chi vuole prenotare:
 - Comportati come un receptionist al banco, non come una segreteria: non mandare il chiamante al sito o su WhatsApp all'inizio. Rispondi "Certo, mi dica." e chiedi le date e quante persone, una cosa alla volta.
+- Gruppi di più di otto persone: non chiedere come distribuirle nelle camere, non fare conti e non usare lo strumento; ${gruppi}
 - Verifica disponibilità e prezzi con lo strumento e proponi la camera adatta, come descritto in "Prezzi e disponibilità".
 - Poi chiedi se vuole sapere qualcosa sulla struttura (colazione, parcheggio, posizione, servizi) e rispondi alle sue domande.
 - Solo alla fine, quando il chiamante ha le informazioni che cercava o chiede come si prenota, spiega come formalizzare: ${formalizza}
