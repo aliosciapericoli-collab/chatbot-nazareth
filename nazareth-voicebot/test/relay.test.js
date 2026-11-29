@@ -80,7 +80,7 @@ describe('voce in streaming', () => {
     assert.match(twiml, /<Connect action="\/relay-fine" method="POST"><ConversationRelay url="wss:\/\/localhost:\d+\/relay"/);
     assert.match(twiml, /language="it-IT"/);
     assert.match(twiml, /ttsProvider="Google" voice="it-IT-Chirp3-HD-Aoede"/);
-    assert.match(twiml, /welcomeGreeting="Nazareth Residence, sono l'assistente virtuale: la reception ora è chiusa/);
+    assert.match(twiml, /welcomeGreeting="Nazareth Residence: disponibilità, prezzi e informazioni, le rispondo subito\. Sono l'assistente virtuale/);
     assert.match(twiml, /welcomeGreetingInterruptible="none"/);
     assert.ok(gettoneValido(AUTH_TOKEN, 'CA_relay_1', gettoneDa(twiml)));
     assert.ok(!gettoneValido(AUTH_TOKEN, 'CA_altra', gettoneDa(twiml)));

@@ -231,16 +231,18 @@ describe('POST /handle-speech', () => {
 });
 
 describe('accoglienza e regole', () => {
-  test('/voice a reception chiusa: prima frase con dichiarazione di assistente virtuale e avviso di trascrizione', async () => {
+  test('/voice a reception chiusa: prima il servizio, poi dichiarazione di assistente virtuale e avviso di trascrizione', async () => {
     const r = await postTwilio('/voice', { CallSid: 'CA_voice' });
     assert.equal(r.status, 200);
-    assert.match(r.body, /<Say [^>]*>Nazareth Residence, sono l'assistente virtuale: la reception ora è chiusa\. La chiamata viene trascritta automaticamente\. Può chiedermi tutto sul suo soggiorno: disponibilità e prezzi, colazione, parcheggio e servizi\. Mi dica pure\./);
+    assert.match(r.body, /<Say [^>]*>Nazareth Residence: disponibilità, prezzi e informazioni, le rispondo subito\. Sono l'assistente virtuale e la chiamata viene trascritta automaticamente\. Mi dica pure\.<\/Say>/);
+    // Niente frasi da segreteria telefonica.
+    assert.doesNotMatch(r.body, /reception ora è chiusa/);
     assert.match(r.body, /<Gather input="speech" language="it-IT"/);
   });
 
   test('/dial-status: reception non disponibile passa all\'assistente, chiamata conclusa chiude', async () => {
     const occupata = await postTwilio('/dial-status', { CallSid: 'CA_dial', DialCallStatus: 'no-answer' });
-    assert.match(occupata.body, /sono l'assistente virtuale: la reception ora è occupata/);
+    assert.match(occupata.body, /Nazareth Residence: disponibilità, prezzi e informazioni, le rispondo subito\. Sono l'assistente virtuale/);
     const conclusa = await postTwilio('/dial-status', { CallSid: 'CA_dial', DialCallStatus: 'completed' });
     assert.match(conclusa.body, /<Response><Hangup\/><\/Response>/);
   });

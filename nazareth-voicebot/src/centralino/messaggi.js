@@ -1,7 +1,9 @@
 // Testi fissi letti dal centralino.
 
-// Prima frase: dichiarazione che risponde un assistente virtuale (art. 50 AI Act),
-// poi avviso della trascrizione automatica del parlato.
+// Apertura: prima il servizio (chi chiama deve capire subito che può avere risposte, non che
+// è finito in segreteria), poi in una frase la dichiarazione di assistente virtuale (art. 50
+// AI Act, obbligatoria dal 2 agosto 2026) e l'avviso di trascrizione, infine l'invito a parlare.
+// Non si dice più "la reception è chiusa/occupata": suona come una segreteria telefonica.
 const AVVISO_TRASCRIZIONE = 'La chiamata viene trascritta automaticamente.';
 
 // Giorni di conservazione detti a voce; per altri valori si resta generici.
@@ -14,15 +16,18 @@ function avvisoTrascrizione(giorniConservazione = 0) {
   return `La chiamata viene trascritta e conservata ${periodo}.`;
 }
 
-// Invito iniziale: dice al chiamante cosa può chiedere, solo argomenti coperti dalla base di
-// conoscenza o dalla verifica WuBook. Breve: al telefono un benvenuto lungo stanca.
-const INVITO_DOMANDE = 'Può chiedermi tutto sul suo soggiorno: disponibilità e prezzi, colazione, parcheggio e servizi. Mi dica pure.';
+// Cosa si può chiedere: solo argomenti coperti dalla base di conoscenza o dalla verifica WuBook.
+// "Prenotazioni" no: il bot non prenota, darebbe un'aspettativa sbagliata.
+const OFFERTA = 'Nazareth Residence: disponibilità, prezzi e informazioni, le rispondo subito.';
+const INVITO = 'Mi dica pure.';
 
 function creaIntro(giorniConservazione = 0) {
   const avviso = avvisoTrascrizione(giorniConservazione);
+  const dichiarazione = `Sono l'assistente virtuale e ${avviso.charAt(0).toLowerCase()}${avviso.slice(1)}`;
+  const benvenuto = `${OFFERTA} ${dichiarazione} ${INVITO}`;
   return {
-    chiusa: `Nazareth Residence, sono l'assistente virtuale: la reception ora è chiusa. ${avviso} ${INVITO_DOMANDE}`,
-    occupata: `Nazareth Residence, sono l'assistente virtuale: la reception ora è occupata. ${avviso} ${INVITO_DOMANDE}`,
+    chiusa: benvenuto,
+    occupata: benvenuto,
     continua: 'Come posso aiutarla?',
   };
 }
