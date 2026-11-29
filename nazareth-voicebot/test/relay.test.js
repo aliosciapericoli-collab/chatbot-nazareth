@@ -112,6 +112,21 @@ describe('voce in streaming', () => {
     s.ws.close();
   });
 
+  test('interruzione senza nessuna frase dopo: il bot non resta muto', async () => {
+    risposte.push({ testo: 'La colazione è dalle sette e trenta, a buffet, nella sala al piano terra.', fine: false });
+    const twiml = await post('/voice', { CallSid: 'CA_relay_int', To: '+19343867171' });
+    const s = await sessione('CA_relay_int', gettoneDa(twiml));
+    s.invia({ type: 'prompt', voicePrompt: 'A che ora è la colazione?', last: true });
+    await attendi(80);
+    assert.equal(s.ricevuti.length, 1);
+    // Un rumore interrompe la voce e non arriva nessuna frase.
+    s.invia({ type: 'interrupt', utteranceUntilInterrupt: 'La colazione è', durationUntilInterruptMs: 900 });
+    // Si aspetta solo il silenzio, non più tutta la frase da leggere.
+    await attendi(150 + 150);
+    assert.match(s.ricevuti[1]?.token ?? '', /ancora in linea/);
+    s.ws.close();
+  });
+
   test('gettone assente, sbagliato o già usato: connessione rifiutata', async () => {
     const falso = await sessione('CA_relay_3', creaGettone('altro-segreto', 'CA_relay_3'));
     assert.equal(await falso.chiusura, 1008);

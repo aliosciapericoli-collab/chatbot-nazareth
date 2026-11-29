@@ -111,9 +111,18 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
     const invia = (messaggio) => {
       if (!chiusa && ws.readyState === ws.OPEN) ws.send(JSON.stringify(messaggio));
     };
+    let ultimoContesto = null; // contesto dell'ultimo ascolto, per ripartire dopo un'interruzione
     const fermaSilenzio = () => {
       clearTimeout(timerSilenzio);
       timerSilenzio = null;
+    };
+    const avviaSilenzio = (contesto, attesaMs) => {
+      fermaSilenzio();
+      ultimoContesto = contesto;
+      timerSilenzio = setTimeout(() => {
+        accoda(() => centralino().gestisci(evento({ tipo: 'silenzio', contesto })));
+      }, attesaMs);
+      timerSilenzio.unref?.();
     };
     const attesaSetup = setTimeout(() => ws.close(1008, 'setup mancante'), ATTESA_SETUP_MS);
 
@@ -136,12 +145,7 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
         } else if (azione.tipo === 'ascolta') {
           // Se il cliente non dice nulla, dopo la risposta arriva il silenzio del centralino.
           // Il tempo tiene conto della frase ancora da leggere (circa 75 ms a carattere).
-          fermaSilenzio();
-          const contesto = azione.contesto;
-          timerSilenzio = setTimeout(() => {
-            accoda(() => centralino().gestisci(evento({ tipo: 'silenzio', contesto })));
-          }, silenzioMs + detto.length * MS_PER_CARATTERE);
-          timerSilenzio.unref?.();
+          avviaSilenzio(azione.contesto, silenzioMs + detto.length * MS_PER_CARATTERE);
         } else if (azione.tipo === 'prosegui') {
           // Verifica in corso: il WebSocket non ha il limite dei 15 secondi, si aspetta qui.
           const seguito = await centralino().gestisci(evento({ tipo: 'prosegui', contesto: azione.contesto ?? {} }));
@@ -189,8 +193,15 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
           accoda(() => centralino().gestisci(evento({ tipo: 'parlato', testo: msg.voicePrompt || '' })));
           break;
         case 'interrupt':
-          // Il cliente parla sopra la risposta: si ascolta, nessun silenzio da contare.
-          fermaSilenzio();
+          // Il cliente (o un rumore) ha fermato la voce. Se poi non arriva nessuna frase, senza un
+          // nuovo conto del silenzio il bot resterebbe muto (prova del 29/11: "sei morto?").
+          // Il conto riparte da adesso; una frase in arrivo lo ferma come sempre.
+          log('relay_interruzione', {
+            chiamataId: chiamata.chiamataId,
+            caratteriLetti: String(msg.utteranceUntilInterrupt ?? '').length,
+          });
+          if (ultimoContesto) avviaSilenzio(ultimoContesto, silenzioMs);
+          else fermaSilenzio();
           break;
         case 'error':
           log('relay_errore', { chiamataId: chiamata.chiamataId, descrizione: String(msg.description ?? '').slice(0, 200) });
