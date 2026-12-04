@@ -55,8 +55,9 @@ function leggiCookie(req, nome) {
  * @param {{ ultimeChiamate(): Promise<object> }} opzioni.registroTwilio
  * @param {() => object} opzioni.configurazione impostazioni correnti da mostrare
  * @param {ReturnType<import('../archivio/archivio').creaArchivio>} [opzioni.archivio] conversazioni archiviate
+ * @param {string} [opzioni.tokenAnalisi]    ANALISI_TOKEN: accesso in sola lettura alle API, per l'analisi delle chiamate
  */
-function creaDashboard({ password, metriche, registroTwilio, configurazione, archivio = { attivo: false }, mancanti = { recenti: () => [] }, now = () => Date.now() }) {
+function creaDashboard({ password, tokenAnalisi, metriche, registroTwilio, configurazione, archivio = { attivo: false }, mancanti = { recenti: () => [] }, now = () => Date.now() }) {
   const router = express.Router();
   const falliti = new Map(); // ip → { conteggio, dal }
 
@@ -79,6 +80,15 @@ function creaDashboard({ password, metriche, registroTwilio, configurazione, arc
     } catch {
       return false;
     }
+  }
+
+  // Accesso alle API in sola lettura con "Authorization: Bearer <ANALISI_TOKEN>", per chi analizza
+  // le chiamate senza passare dalla pagina di accesso. Token corti non valgono.
+  const tokenValido = typeof tokenAnalisi === 'string' && tokenAnalisi.length >= 32 ? tokenAnalisi : null;
+  function accessoApi(req) {
+    if (sessioneValida(req)) return true;
+    const [schema, valore] = String(req.get('authorization') ?? '').split(' ');
+    return Boolean(tokenValido && schema === 'Bearer' && valore && uguali(valore, tokenValido));
   }
 
   function cookieSessione(req, valore, maxAgeMs) {
@@ -153,7 +163,7 @@ function creaDashboard({ password, metriche, registroTwilio, configurazione, arc
   });
 
   router.get('/dashboard/api/stato', async (req, res) => {
-    if (!sessioneValida(req)) return res.status(401).json({ errore: 'sessione_scaduta' });
+    if (!accessoApi(req)) return res.status(401).json({ errore: 'sessione_scaduta' });
     res.json({
       marchio: { app: APP_NAME, cliente: CLIENT_NAME },
       configurazione: configurazione(),
@@ -165,7 +175,7 @@ function creaDashboard({ password, metriche, registroTwilio, configurazione, arc
   // Domande a cui il bot non ha saputo rispondere: dall'archivio se c'è, altrimenti dalla
   // memoria (che riparte a ogni riavvio).
   router.get('/dashboard/api/mancanti', async (req, res) => {
-    if (!sessioneValida(req)) return res.status(401).json({ errore: 'sessione_scaduta' });
+    if (!accessoApi(req)) return res.status(401).json({ errore: 'sessione_scaduta' });
     try {
       const elenco = archivio.attivo ? await archivio.mancanti({ limite: 50 }) : mancanti.recenti().slice(0, 50);
       res.json({ fonte: archivio.attivo ? 'archivio' : 'memoria', mancanti: elenco.map(({ ts, domanda }) => ({ ts, domanda })) });
@@ -177,7 +187,7 @@ function creaDashboard({ password, metriche, registroTwilio, configurazione, arc
 
   // Archivio delle conversazioni: elenco a pagine con ricerca e dettaglio di una chiamata.
   router.get('/dashboard/api/archivio', async (req, res) => {
-    if (!sessioneValida(req)) return res.status(401).json({ errore: 'sessione_scaduta' });
+    if (!accessoApi(req)) return res.status(401).json({ errore: 'sessione_scaduta' });
     if (!archivio.attivo) return res.json({ attivo: false });
     const cerca = typeof req.query.cerca === 'string' ? req.query.cerca.trim() : '';
     const prima = typeof req.query.prima === 'string' && !Number.isNaN(Date.parse(req.query.prima)) ? req.query.prima : undefined;
@@ -190,7 +200,7 @@ function creaDashboard({ password, metriche, registroTwilio, configurazione, arc
   });
 
   router.get('/dashboard/api/archivio/:id', async (req, res) => {
-    if (!sessioneValida(req)) return res.status(401).json({ errore: 'sessione_scaduta' });
+    if (!accessoApi(req)) return res.status(401).json({ errore: 'sessione_scaduta' });
     if (!archivio.attivo) return res.status(404).json({ errore: 'archivio_spento' });
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(req.params.id)) return res.status(400).json({ errore: 'id_non_valido' });
     try {

@@ -411,6 +411,7 @@ npm run simula  # chiamata simulata da terminale con Claude vero
 | `CLIENT_NAME`               | Nome del cliente (default `Nazareth Residence`)                |
 | `SESSION_SECRET`            | Facoltativo: segreto aggiuntivo per le sessioni della dashboard |
 | `DASHBOARD_PASSWORD`        | Password della dashboard `/dashboard` (vuota = disattivata)     |
+| `ANALISI_TOKEN`             | Token (≥ 32 caratteri) per leggere le API della dashboard in sola lettura con `Authorization: Bearer` |
 | `DATABASE_URL`              | Postgres dell'archivio conversazioni (vuoto = non conservate)   |
 | `INFO_MANCANTI_EMAIL_TO`    | Email per le domande senza risposta (default: quella delle richiamate) |
 | `REPORT_EMAIL_TO`           | Email del report del mattino (default: quella delle domande senza risposta) |

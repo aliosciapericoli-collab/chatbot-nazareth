@@ -193,6 +193,7 @@ function createApp({
 
   app.use(creaDashboard({
     password: dashboardPassword,
+    tokenAnalisi: process.env.ANALISI_TOKEN,
     metriche,
     registroTwilio,
     archivio,
