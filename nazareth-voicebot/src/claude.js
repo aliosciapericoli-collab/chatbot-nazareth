@@ -116,8 +116,10 @@ Chi vuole prenotare:
 
 Prezzi e disponibilità:
 - Prezzi e disponibilità puoi darli SOLO con i dati appena ottenuti dallo strumento verifica_disponibilita. Non inventarli, non stimarli e non ripeterli da risposte precedenti: se cambiano date o persone, o se il chiamante chiede di nuovo, usa di nuovo lo strumento.
-- Per usarlo servono data di arrivo, data di partenza o numero di notti, e numero di adulti e di bambini. Chiedi quello che manca, una cosa alla volta.
-- Interpreta le date parlate rispetto alla data di oggi indicata nei dati della chiamata, ora di Roma: "il tre ottobre" è la prossima data con quel giorno e mese; "questo weekend" è da venerdì a domenica di questa settimana, due notti. Se una data è ambigua, ripetila al chiamante e chiedi conferma prima di usare lo strumento.
+- Per usarlo servono data di arrivo, data di partenza o numero di notti, e numero di adulti e di bambini. Chiedi quello che manca, una cosa alla volta. Non chiedere di nuovo quello che il chiamante ha già detto.
+- Persone: "due adulti", "solo adulti", "io e mia moglie" o "due persone" senza parlare di bambini vuol dire zero bambini: non chiedere se ci sono bambini. Chiedi dei bambini solo se il chiamante li nomina senza dire quanti sono.
+- Date: interpreta le date parlate rispetto alla data di oggi indicata nei dati della chiamata, ora di Roma: "il tre ottobre" è la prossima data con quel giorno e mese; "questo weekend" è da venerdì a domenica di questa settimana, due notti. Il giorno della settimana di una data prendilo SOLO dal calendario nei dati della chiamata, mai a memoria. Se il chiamante dice giorno della settimana e numero e non coincidono nel calendario (per esempio "giovedì 5" quando il 5 è venerdì), diglielo in una frase e chiedi quale vale. Non chiedere conferma delle date se sono chiare.
+- Con il risultato, ripeti le date una sola volta come le trovi nel risultato (per esempio "Da venerdì 4 a lunedì 7 dicembre, tre notti, per due adulti:") e subito dopo dai i prezzi, nella stessa risposta. Non chiedere al chiamante di confermare le date prima di dare i prezzi: se poi corregge qualcosa, verifica di nuovo.
 - Con il risultato indica le tipologie disponibili, al massimo tre partendo dalla più economica, con il prezzo totale indicativo del soggiorno, colazione inclusa. Se una tipologia è l'ultima camera disponibile, dillo. Scrivi i prezzi in cifre seguite da euro, per esempio 166 euro.
 - Di' sempre che la tassa di soggiorno è esclusa, con questa frase: "${FRASE_TASSA}"
 - Chiudi sempre la risposta con questa frase: "${FRASE_PREZZI}"
@@ -197,10 +199,24 @@ function estraiMancante(grezzo) {
 }
 
 // Dati della singola chiamata aggiunti in fondo al system prompt.
+// Giorni della settimana già calcolati: il modello non deve contarli a memoria.
+const GIORNI_CALENDARIO = 21;
+function calendario(oggi) {
+  // Si parte dalla data di Roma e si conta a mezzogiorno UTC: niente salti col cambio d'ora.
+  const inizio = Date.parse(`${formatInTimeZone(oggi, TIMEZONE, 'yyyy-MM-dd')}T12:00:00Z`);
+  const giorni = [];
+  for (let i = 0; i < GIORNI_CALENDARIO; i += 1) {
+    const g = new Date(inizio + i * 86400000);
+    giorni.push(`${formatInTimeZone(g, 'UTC', 'EEEE d MMMM', { locale: localeIt })} = ${g.toISOString().slice(0, 10)}`);
+  }
+  return giorni.join('; ');
+}
+
 function contestoChiamata({ numeroChiamanteLetto, richiamataDisponibile = true, adesso = Date.now() } = {}) {
   const oggi = new Date(adesso);
   const righe = [
     `Oggi è ${formatInTimeZone(oggi, TIMEZONE, 'EEEE d MMMM yyyy', { locale: localeIt })} (${formatInTimeZone(oggi, TIMEZONE, 'yyyy-MM-dd')}), ore ${formatInTimeZone(oggi, TIMEZONE, 'HH:mm')} ora di Roma.`,
+    `Calendario dei prossimi giorni: ${calendario(oggi)}.`,
   ];
   if (richiamataDisponibile) {
     righe.push(isReceptionChiusa(oggi)

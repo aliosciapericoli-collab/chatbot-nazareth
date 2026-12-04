@@ -1,6 +1,7 @@
 // Strumento "verifica_disponibilita" per Claude: controlla i dati, interroga WuBook e
 // restituisce un risultato compatto da leggere al chiamante. Non prenota nulla.
 const { formatInTimeZone } = require('date-fns-tz');
+const { it: localeIt } = require('date-fns/locale');
 const { WuBookFormatoError } = require('./wubook');
 
 const TIMEZONE = process.env.TIMEZONE || 'Europe/Rome';
@@ -37,6 +38,11 @@ function giorniTra(daIso, aIso) {
 
 function aggiungiGiorni(iso, giorni) {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + giorni * 86400000).toISOString().slice(0, 10);
+}
+
+// "giovedì 4 dicembre": la data come va detta al chiamante, con il giorno della settimana giusto.
+function dataParlata(iso) {
+  return formatInTimeZone(new Date(`${iso}T12:00:00Z`), 'UTC', 'EEEE d MMMM', { locale: localeIt });
 }
 
 function dataValida(iso) {
@@ -105,6 +111,7 @@ function creaStrumentoDisponibilita({ wubook, now = () => Date.now(), log = () =
         arrivo: dati.arrivo,
         partenza: dati.partenza,
         notti: dati.notti,
+        date_da_dire: `da ${dataParlata(dati.arrivo)} a ${dataParlata(dati.partenza)}`,
         ospiti_nella_camera: { adulti: dati.adulti, bambini: dati.bambini },
       };
 
@@ -155,4 +162,4 @@ function creaStrumentoDisponibilita({ wubook, now = () => Date.now(), log = () =
   return { definizione: DEFINIZIONE, esegui };
 }
 
-module.exports = { creaStrumentoDisponibilita, validaInput, DEFINIZIONE };
+module.exports = { creaStrumentoDisponibilita, validaInput, dataParlata, DEFINIZIONE };

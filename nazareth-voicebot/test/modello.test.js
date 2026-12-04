@@ -73,6 +73,20 @@ describe('modello', () => {
     assert.doesNotMatch(contestoChiamata({ richiamataDisponibile: false }), /Tempi della richiamata/);
   });
 
+  test('calendario dei prossimi giorni con il giorno della settimana giusto', () => {
+    const { contestoChiamata, SYSTEM_PROMPT: prompt } = require('../src/claude');
+    // 22:30 a Roma del 3 dicembre 2026.
+    const c = contestoChiamata({ adesso: Date.parse('2026-12-03T21:30:00Z') });
+    assert.match(c, /Calendario dei prossimi giorni: giovedì 3 dicembre = 2026-12-03; venerdì 4 dicembre = 2026-12-04;/);
+    assert.match(c, /lunedì 7 dicembre = 2026-12-07/);
+    assert.match(c, /mercoledì 23 dicembre = 2026-12-23\./);
+    // Cambio dell'ora legale: nessun giorno saltato né ripetuto.
+    const marzo = contestoChiamata({ adesso: Date.parse('2027-03-27T22:30:00Z') });
+    assert.match(marzo, /sabato 27 marzo = 2027-03-27; domenica 28 marzo = 2027-03-28; lunedì 29 marzo = 2027-03-29;/);
+    assert.match(prompt, /Il giorno della settimana di una data prendilo SOLO dal calendario/);
+    assert.match(prompt, /non chiedere se ci sono bambini/);
+  });
+
   test('bloccoSistema non perde né aggiunge testo', () => {
     const testo = `${SYSTEM_PROMPT}\n\n<dati_chiamata>\nOggi è domenica.\n</dati_chiamata>`;
     assert.equal(testoSistema(bloccoSistema(testo)), testo);

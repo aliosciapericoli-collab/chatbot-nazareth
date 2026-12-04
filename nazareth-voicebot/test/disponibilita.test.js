@@ -190,6 +190,8 @@ describe('strumento verifica_disponibilita', () => {
     assert.equal(r.esito, 'disponibile');
     assert.equal(r.errore, false);
     assert.equal(dati.notti, 2);
+    // 1 ottobre 2026 è giovedì: il giorno della settimana lo calcola il codice, non il modello.
+    assert.equal(dati.date_da_dire, 'da giovedì 1 ottobre a sabato 3 ottobre');
     assert.deepEqual(dati.camere[0], { tipologia: 'Camera Doppia', prezzo_totale_euro: 166, ultima_camera: true });
     assert.match(dati.nota, /colazione inclusa/);
     assert.match(dati.nota, /Tassa di soggiorno esclusa: 2,30 euro a persona a notte, per al massimo 3 notti.*al massimo 9,20 euro/);
