@@ -4,20 +4,20 @@
 // è finito in segreteria), poi in una frase la dichiarazione di assistente virtuale (art. 50
 // AI Act, obbligatoria dal 2 agosto 2026) e l'avviso di trascrizione, infine l'invito a parlare.
 // Non si dice più "la reception è chiusa/occupata": suona come una segreteria telefonica.
+// 4/12/2026: metà delle chiamate riattaccava durante il benvenuto (circa 9 secondi): ora è
+// più corto (circa 6 secondi), con il nome della struttura e "assistente virtuale" in testa.
 // Il periodo di conservazione non si dice a voce (scelta del 29/11/2026: allungava il
 // benvenuto); va indicato nell'informativa privacy.
-const AVVISO_TRASCRIZIONE = 'La chiamata viene trascritta automaticamente.';
 
 // Cosa si può chiedere: solo argomenti coperti dalla base di conoscenza o dalla verifica WuBook.
 // "Prenotazioni" no: il bot non prenota, darebbe un'aspettativa sbagliata.
-const OFFERTA = 'Nazareth Residence: disponibilità, prezzi e informazioni, le rispondo subito.';
-const INVITO = 'Mi dica pure.';
+const PRESENTAZIONE = 'Nazareth Residence, sono l\'assistente virtuale: le do subito prezzi e disponibilità.';
+const AVVISO_BREVE = 'La chiamata viene trascritta.';
+const INVITO = 'Mi dica.';
 
 // giorniConservazione resta nella firma per compatibilità: il testo non cambia.
 function creaIntro(_giorniConservazione = 0) {
-  const avviso = AVVISO_TRASCRIZIONE;
-  const dichiarazione = `Sono l'assistente virtuale e ${avviso.charAt(0).toLowerCase()}${avviso.slice(1)}`;
-  const benvenuto = `${OFFERTA} ${dichiarazione} ${INVITO}`;
+  const benvenuto = `${PRESENTAZIONE} ${AVVISO_BREVE} ${INVITO}`;
   return {
     chiusa: benvenuto,
     occupata: benvenuto,

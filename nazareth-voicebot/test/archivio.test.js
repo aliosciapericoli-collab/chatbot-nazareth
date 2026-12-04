@@ -60,7 +60,7 @@ describe('archivio: senza database', () => {
   });
 
   test('con l\'archivio attivo il benvenuto resta breve: niente periodo di conservazione a voce', () => {
-    assert.match(creaIntro(90).chiusa, /Sono l'assistente virtuale e la chiamata viene trascritta automaticamente\. Mi dica pure\.$/);
+    assert.match(creaIntro(90).chiusa, /sono l'assistente virtuale: le do subito prezzi e disponibilità\. La chiamata viene trascritta\. Mi dica\.$/);
     assert.equal(creaIntro(90).chiusa, INTRO.chiusa);
     assert.doesNotMatch(creaIntro(45).occupata, /conservata|giorni/);
   });
