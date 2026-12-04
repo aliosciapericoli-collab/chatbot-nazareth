@@ -57,6 +57,8 @@ function logPredefinito(chiamataId, evento, dettagli = {}) {
  * @param {(chiamataId: string, ruolo: 'cliente'|'assistente', testo: string, extra?: { numero?: string }) => void} [opzioni.trascrivi]
  *   riceve ogni battuta della conversazione, per l'archivio; non deve mai lanciare né bloccare
  */
+const TURNI_EXTRA_RICHIAMATA = 8;
+
 function creaCentralino({
   assistente,
   conversazioni,
@@ -168,6 +170,13 @@ function creaCentralino({
     });
   }
 
+  // L'ultima risposta del bot chiedeva nome o numero per la richiamata.
+  function staLasciandoRecapito(chiamataId) {
+    const ultima = conversazioni.storico(chiamataId).filter((m) => m.role === 'assistant').at(-1);
+    const testo = typeof ultima?.content === 'string' ? ultima.content : '';
+    return /\b(numero|nome|cifre|continui)\b/i.test(testo);
+  }
+
   async function parlato({ chiamataId, testo, numeroChiamante }) {
     const domanda = (testo || '').trim();
     if (!domanda) {
@@ -175,7 +184,10 @@ function creaCentralino({
       return silenzio({ chiamataId, contesto: { motivo: 'continua', tentativo: 1 } });
     }
 
-    if (conversazioni.turniUtente(chiamataId) >= maxTurni) {
+    // Il limite non interrompe chi sta lasciando nome e numero per la richiamata: qualche
+    // domanda in più, poi si chiude comunque.
+    const turni = conversazioni.turniUtente(chiamataId);
+    if (turni >= maxTurni && !(turni < maxTurni + TURNI_EXTRA_RICHIAMATA && staLasciandoRecapito(chiamataId))) {
       log(chiamataId, 'limite_turni', { turni: maxTurni });
       return chiudi(chiamataId, testi.MESSAGGIO_LIMITE_TURNI, 'limite_turni');
     }

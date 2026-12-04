@@ -8,7 +8,7 @@ const { creaConversationStore } = require('../src/conversation-store');
 const { MESSAGGIO_RIPIEGO, MESSAGGIO_NESSUNA_RISPOSTA, INTRO } = require('../src/centralino/messaggi');
 const { creaProviderTwilio } = require('../src/provider/twilio');
 
-function creaTest({ chiusa = true, inoltroReception = true, rispondi = async () => ({ testo: 'Risposta.', fine: false }) } = {}) {
+function creaTest({ chiusa = true, inoltroReception = true, rispondi = async () => ({ testo: 'Risposta.', fine: false }), maxTurni } = {}) {
   const log = [];
   const conversazioni = creaConversationStore();
   const centralino = creaCentralino({
@@ -20,6 +20,7 @@ function creaTest({ chiusa = true, inoltroReception = true, rispondi = async () 
     limiteRispostaMs: 100,
     isReceptionChiusa: () => chiusa,
     log: (...args) => log.push(args),
+    ...(maxTurni ? { maxTurni } : {}),
   });
   const gestisci = async (evento) => verificaAzioni(await centralino.gestisci(evento));
   return { gestisci, conversazioni, log };
@@ -94,6 +95,22 @@ describe('centralino', () => {
       { role: 'user', content: 'Avete il parcheggio?' },
       { role: 'assistant', content: 'Risposta.' },
     ]);
+  });
+
+  test('limite di domande: chiude, ma non mentre il cliente detta nome e numero', async () => {
+    const risposte = ['Risposta.', 'Mi dica il numero su cui richiamarla.', 'Sì, continui.'];
+    const { gestisci, log } = creaTest({ maxTurni: 1, rispondi: async () => ({ testo: risposte.shift() ?? 'Risposta.', fine: false }) });
+    await gestisci({ tipo: 'parlato', chiamataId: 'L1', testo: 'Prima domanda' });
+    // Limite raggiunto e l'ultima risposta non chiedeva un recapito: si chiude.
+    assert.deepEqual((await gestisci({ tipo: 'parlato', chiamataId: 'L1', testo: 'Seconda' })).at(-1), { tipo: 'riaggancia' });
+    assert.ok(log.some(([, evento]) => evento === 'limite_turni'));
+
+    const altro = creaTest({ maxTurni: 1, rispondi: async () => ({ testo: risposte.shift() ?? 'Sì, continui.', fine: false }) });
+    risposte.splice(0, risposte.length, 'Mi dica il numero su cui richiamarla.', 'Sì, continui.');
+    await altro.gestisci({ tipo: 'parlato', chiamataId: 'L2', testo: 'Voglio essere richiamato' });
+    const pezzo = await altro.gestisci({ tipo: 'parlato', chiamataId: 'L2', testo: '3 3 3 7' });
+    assert.equal(pezzo[0].testo, 'Sì, continui.');
+    assert.equal(pezzo[1].tipo, 'ascolta');
   });
 
   test('assistente bloccato o evento sconosciuto: ripiego, mai un errore', async () => {

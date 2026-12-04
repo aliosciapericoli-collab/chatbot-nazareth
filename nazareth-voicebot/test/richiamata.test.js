@@ -17,7 +17,7 @@ const { creaAssistente, estraiRichiamata, SYSTEM_PROMPT, SYSTEM_PROMPT_SENZA_RIC
 const { componiEmail, creaNotificatoreRichiamata } = require('../src/notifiche/email-richiamata');
 const { creaMetriche } = require('../src/dashboard/metriche');
 const { RICHIESTA_DOPO_SILENZIO } = require('../src/centralino/messaggi');
-const { leggiNumero, numeroProponibile } = require('../src/centralino/numeri');
+const { leggiNumero, numeroProponibile, normalizzaNumero } = require('../src/centralino/numeri');
 
 const NUMERO_CLIENTE = '+393331234567';
 const BLOCCO = (dati) => `[RICHIAMATA]${JSON.stringify(dati)}[/RICHIAMATA]`;
@@ -297,6 +297,10 @@ describe('richiamata: funzioni di supporto', () => {
     assert.equal(numeroProponibile('+3907611564612', ['+3907611564612']), false);
     assert.equal(numeroProponibile('anonymous'), false);
     assert.equal(numeroProponibile('sip:ospite@example.com'), false);
+    // Chiamata inoltrata via SIP: il numero del cliente è nell'indirizzo.
+    assert.equal(numeroProponibile('sip:+393331234567@203.0.113.5'), true);
+    assert.equal(normalizzaNumero('sip:+393331234567@203.0.113.5'), '+393331234567');
+    assert.equal(numeroProponibile('sip:+3907611564612@203.0.113.5', ['+3907611564612']), false);
     assert.equal(numeroProponibile(null), false);
   });
 
@@ -304,6 +308,11 @@ describe('richiamata: funzioni di supporto', () => {
     assert.doesNotMatch(SYSTEM_PROMPT_SENZA_RICHIAMATA, /richiamata|lascio un messaggio|\[RICHIAMATA\]/i);
     assert.match(SYSTEM_PROMPT_SENZA_RICHIAMATA, /Non chiedere né annotare nomi, numeri di telefono o altri dati personali e non offrire di far richiamare il cliente\./);
     assert.match(SYSTEM_PROMPT_SENZA_RICHIAMATA, /nessun operatore è disponibile e rimanda a WhatsApp/);
+  });
+
+  test('numero dettato a pezzi e prezzi già verificati', () => {
+    assert.match(SYSTEM_PROMPT, /unisci i pezzi nell'ordine in cui arrivano.*"Sì, continui\."/);
+    assert.match(SYSTEM_PROMPT, /non ritrattarli e non dire mai che non li avevi verificati/);
   });
 
   test('la richiamata si può lasciare a qualsiasi ora', () => {

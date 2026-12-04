@@ -4,6 +4,13 @@ const CIFRE = ['zero', 'uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette',
 // Valori che i provider usano quando il numero è nascosto o non è un telefono.
 const NON_NUMERI = /^(anonymous|restricted|unknown|private|unavailable|client:|sip:)/i;
 
+// Chiamate inoltrate via SIP: il numero del cliente è nella parte utente dell'indirizzo,
+// per esempio "sip:+393331234567@203.0.113.5". Gli altri valori restano come sono.
+function daSip(numero) {
+  const m = /^sips?:(\+?\d{6,15})@/i.exec(String(numero ?? '').trim());
+  return m ? m[1] : numero;
+}
+
 function soloCifre(numero) {
   return String(numero ?? '').replace(/\D/g, '');
 }
@@ -39,6 +46,7 @@ function leggiNumero(numero) {
  * chiamata presenta il numero della reception invece di quello del cliente).
  */
 function numeroProponibile(numero, esclusi = []) {
+  numero = daSip(numero);
   if (!numero || NON_NUMERI.test(String(numero).trim())) return false;
   const cifre = soloCifre(numero);
   if (cifre.length < 6) return false;
@@ -50,10 +58,10 @@ function numeroProponibile(numero, esclusi = []) {
 
 // Numero da mostrare nell'email: con "+" e cifre, senza altri caratteri.
 function normalizzaNumero(numero) {
-  const testo = String(numero ?? '').trim();
+  const testo = String(daSip(numero) ?? '').trim();
   const cifre = soloCifre(testo);
   if (cifre.length < 6) return null;
   return testo.startsWith('+') ? `+${cifre}` : cifre;
 }
 
-module.exports = { leggiNumero, numeroProponibile, normalizzaNumero, soloCifre };
+module.exports = { leggiNumero, numeroProponibile, normalizzaNumero, soloCifre, daSip };
