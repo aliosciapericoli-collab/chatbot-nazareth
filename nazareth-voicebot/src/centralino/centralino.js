@@ -111,7 +111,8 @@ function creaCentralino({
   }
 
   function accogli(motivo) {
-    return [parla(intro[motivo]), ascolta(motivo, 1)];
+    const chiave = motivo === 'occupata' && !richiamataOra() && intro.occupataSenzaRichiamata ? 'occupataSenzaRichiamata' : motivo;
+    return [parla(intro[chiave]), ascolta(motivo, 1)];
   }
 
   function chiamataInArrivo({ chiamataId }) {
@@ -139,7 +140,7 @@ function creaCentralino({
   }
 
   function silenzio({ chiamataId, contesto = {} }) {
-    const motivo = contesto.motivo in intro ? contesto.motivo : 'chiusa';
+    const motivo = ['chiusa', 'occupata', 'continua'].includes(contesto.motivo) ? contesto.motivo : 'chiusa';
     const tentativo = Number.parseInt(contesto.tentativo, 10) || 1;
     log(chiamataId, 'silenzio', { motivo, tentativo });
 

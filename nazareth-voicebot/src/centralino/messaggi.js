@@ -18,9 +18,14 @@ const INVITO = 'Mi dica.';
 // giorniConservazione resta nella firma per compatibilità: il testo non cambia.
 function creaIntro(_giorniConservazione = 0) {
   const benvenuto = `${PRESENTAZIONE} ${AVVISO_BREVE} ${INVITO}`;
+  // Di giorno, con la reception occupata, chi chiama si aspetta una persona (8/12/2026: tre
+  // chiamate chiuse in pochi secondi): lo si dice subito e si offre la richiamata.
+  const occupata = 'Nazareth Residence, la reception è occupata: sono l\'assistente virtuale.';
   return {
     chiusa: benvenuto,
-    occupata: benvenuto,
+    occupata: `${occupata} Le do subito prezzi e disponibilità, oppure la faccio richiamare. ${AVVISO_BREVE} ${INVITO}`,
+    // Senza email alla reception la richiamata non si può offrire.
+    occupataSenzaRichiamata: `${occupata} Le do subito prezzi e disponibilità. ${AVVISO_BREVE} ${INVITO}`,
     continua: 'Come posso aiutarla?',
   };
 }

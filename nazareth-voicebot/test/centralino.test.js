@@ -8,7 +8,7 @@ const { creaConversationStore } = require('../src/conversation-store');
 const { MESSAGGIO_RIPIEGO, MESSAGGIO_NESSUNA_RISPOSTA, INTRO } = require('../src/centralino/messaggi');
 const { creaProviderTwilio } = require('../src/provider/twilio');
 
-function creaTest({ chiusa = true, inoltroReception = true, rispondi = async () => ({ testo: 'Risposta.', fine: false }), maxTurni } = {}) {
+function creaTest({ chiusa = true, inoltroReception = true, rispondi = async () => ({ testo: 'Risposta.', fine: false }), maxTurni, richiamata = false } = {}) {
   const log = [];
   const conversazioni = creaConversationStore();
   const centralino = creaCentralino({
@@ -21,6 +21,7 @@ function creaTest({ chiusa = true, inoltroReception = true, rispondi = async () 
     isReceptionChiusa: () => chiusa,
     log: (...args) => log.push(args),
     ...(maxTurni ? { maxTurni } : {}),
+    richiamataDisponibile: richiamata,
   });
   const gestisci = async (evento) => verificaAzioni(await centralino.gestisci(evento));
   return { gestisci, conversazioni, log };
@@ -37,12 +38,26 @@ describe('centralino', () => {
   test('inoltro disattivato (reception già provata a monte): risponde subito l\'assistente', async () => {
     const aperta = creaTest({ chiusa: false, inoltroReception: false });
     const azioni = await aperta.gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'C1' });
-    assert.equal(azioni[0].testo, INTRO.occupata);
+    // Senza email alla reception la richiamata non si offre.
+    assert.equal(azioni[0].testo, INTRO.occupataSenzaRichiamata);
     assert.equal(azioni[1].tipo, 'ascolta');
     assert.ok(!azioni.some((a) => a.tipo === 'inoltra'));
 
     const chiusa = creaTest({ chiusa: true, inoltroReception: false });
     assert.equal((await chiusa.gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'C2' }))[0].testo, INTRO.chiusa);
+  });
+
+  test('reception occupata di giorno: lo dice subito e offre la richiamata', async () => {
+    const { gestisci } = creaTest({ chiusa: false, inoltroReception: false, richiamata: true });
+    const azioni = await gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'C3' });
+    assert.equal(azioni[0].testo, INTRO.occupata);
+    assert.match(INTRO.occupata, /^Nazareth Residence, la reception è occupata: sono l'assistente virtuale\. Le do subito prezzi e disponibilità, oppure la faccio richiamare\. La chiamata viene trascritta\. Mi dica\.$/);
+    assert.doesNotMatch(INTRO.occupataSenzaRichiamata, /richiamare/);
+    // Di notte resta il benvenuto breve.
+    assert.doesNotMatch(INTRO.chiusa, /occupata|richiamare/);
+    // Un contesto manomesso non sceglie un testo interno.
+    const s = await gestisci({ tipo: 'silenzio', chiamataId: 'C3', contesto: { motivo: 'occupataSenzaRichiamata', tentativo: 1 } });
+    assert.deepEqual(s[1].contesto, { motivo: 'chiusa', tentativo: 2 });
   });
 
   test('reception chiusa: accoglienza e ascolto', async () => {
@@ -57,7 +72,7 @@ describe('centralino', () => {
     const { gestisci } = creaTest({ chiusa: false });
     for (const esito of ['occupato', 'nessuna_risposta', 'fallito']) {
       const azioni = await gestisci({ tipo: 'esito_inoltro', chiamataId: 'C1', esito });
-      assert.equal(azioni[0].testo, INTRO.occupata, esito);
+      assert.equal(azioni[0].testo, INTRO.occupataSenzaRichiamata, esito);
       assert.equal(azioni[1].tipo, 'ascolta');
     }
     for (const esito of ['risposto', 'annullato']) {
