@@ -314,7 +314,28 @@ function creaCentralino({
     }
   }
 
+  // Il cliente ha riattaccato. Se stava chiedendo di essere richiamato e non ha finito di
+  // lasciare i dati, la reception riceve comunque la richiesta con il numero da cui ha
+  // chiamato (9/12/2026: un cliente ha chiuso mentre il bot gli chiedeva il motivo).
+  function riagganciato({ chiamataId, numeroChiamante }) {
+    const messages = conversazioni.storico(chiamataId);
+    const numeroAffidabile = numeroProponibile(numeroChiamante, numeriEsclusi) ? normalizzaNumero(numeroChiamante) : null;
+    const testoDi = (ruolo) => messages.filter((m) => m.role === ruolo && typeof m.content === 'string').map((m) => m.content);
+    const chiedeRichiamata = testoDi('user').some((t) => /richiam|ricontatt/i.test(t))
+      || (staLasciandoRecapito(chiamataId) && testoDi('assistant').some((t) => /richiam/i.test(t)));
+    if (numeroAffidabile && chiedeRichiamata && richiamataOra() && !conversazioni.segnato(chiamataId, 'richiamata')) {
+      log(chiamataId, 'richiamata_interrotta');
+      gestisciRichiamata(chiamataId, {
+        nome: null,
+        numero: numeroAffidabile,
+        motivo: 'Il cliente ha chiuso la chiamata mentre lasciava i dati per la richiamata: vedi conversazione.',
+      }, messages, numeroAffidabile);
+    }
+    return [azioni.riaggancia()];
+  }
+
   const gestori = {
+    riagganciato,
     chiamata_in_arrivo: chiamataInArrivo,
     esito_inoltro: esitoInoltro,
     silenzio,

@@ -15,6 +15,7 @@
  *   numeroChiamante: numero da cui arriva la chiamata (E.164), se il provider lo fornisce
  * @typedef {{ tipo: 'silenzio', chiamataId: string, contesto: ContestoAscolto }} EventoSilenzio
  * @typedef {{ tipo: 'prosegui', chiamataId: string, contesto: { motivo: string } }} EventoProsegui
+ * @typedef {{ tipo: 'riagganciato', chiamataId: string, numeroChiamante?: string|null }} EventoRiagganciato
  * @typedef {EventoChiamataInArrivo | EventoEsitoInoltro | EventoParlato | EventoSilenzio | EventoProsegui} Evento
  *
  * @typedef {'risposto' | 'occupato' | 'nessuna_risposta' | 'fallito' | 'annullato'} EsitoInoltro
@@ -46,7 +47,7 @@
  * @typedef {AzioneParla | AzioneAscolta | AzioneInoltra | AzioneRiaggancia | AzioneProsegui} Azione
  */
 
-const TIPI_EVENTO = ['chiamata_in_arrivo', 'esito_inoltro', 'parlato', 'silenzio', 'prosegui'];
+const TIPI_EVENTO = ['chiamata_in_arrivo', 'esito_inoltro', 'parlato', 'silenzio', 'prosegui', 'riagganciato'];
 const ESITI_INOLTRO = ['risposto', 'occupato', 'nessuna_risposta', 'fallito', 'annullato'];
 const AZIONI_FINALI = new Set(['ascolta', 'inoltra', 'riaggancia', 'prosegui']);
 

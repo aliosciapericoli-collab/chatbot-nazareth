@@ -256,6 +256,13 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
     });
 
     ws.on('close', () => {
+      // Chiusa dal cliente (non da un nostro "end"): il centralino lo sa dopo le risposte in corso.
+      if (chiamata && !chiusa) {
+        const dati = evento({ tipo: 'riagganciato' });
+        coda = coda
+          .then(() => centralino().gestisci(dati))
+          .catch((error) => log('relay_errore', { chiamataId: dati.chiamataId, tipo: error.name }));
+      }
       chiusa = true;
       fermaSilenzio();
       annullaRipresa();

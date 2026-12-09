@@ -14,7 +14,8 @@ const twilio = require('twilio');
 const WebSocket = require('ws');
 const { createApp } = require('../server');
 const { creaProviderTwilio } = require('../src/provider/twilio');
-const { creaGettone, gettoneValido, voceRelay, MS_PER_CARATTERE, ATTESA_RIPRESA_MS } = require('../src/provider/twilio-relay');
+const http = require('node:http');
+const { creaGettone, gettoneValido, voceRelay, MS_PER_CARATTERE, ATTESA_RIPRESA_MS, creaServerRelay } = require('../src/provider/twilio-relay');
 
 function attendi(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -195,6 +196,48 @@ describe('senza streaming', () => {
       assert.doesNotMatch(twiml, /ConversationRelay/);
       assert.match(twiml, /<Gather/);
     } finally {
+      server.close();
+    }
+  });
+});
+
+describe('fine della sessione', () => {
+  test('il cliente chiude la linea: il centralino riceve "riagganciato"; con un nostro "end" no', async () => {
+    const eventi = [];
+    const relay = creaServerRelay({
+      segreto: AUTH_TOKEN,
+      centralino: () => ({
+        gestisci: async (e) => {
+          eventi.push(e);
+          return e.testo === 'ciao' ? [{ tipo: 'parla', testo: 'Arrivederci.' }, { tipo: 'riaggancia' }] : [{ tipo: 'riaggancia' }];
+        },
+      }),
+    });
+    const server = http.createServer();
+    relay.collega(server);
+    await new Promise((r) => server.listen(0, r));
+    const url = `ws://localhost:${server.address().port}/relay`;
+    const apri = async (callSid) => {
+      const ws = new WebSocket(url);
+      await new Promise((r) => ws.on('open', r));
+      ws.send(JSON.stringify({ type: 'setup', callSid, from: 'sip:+393331234567@203.0.113.5', to: '+19343867171', customParameters: { gettone: creaGettone(AUTH_TOKEN, callSid) } }));
+      await attendi(20);
+      return ws;
+    };
+    try {
+      (await apri('CA_chiude')).close();
+      await attendi(50);
+      assert.deepEqual(eventi.filter((e) => e.tipo === 'riagganciato').map((e) => [e.chiamataId, e.numeroChiamante]), [['CA_chiude', 'sip:+393331234567@203.0.113.5']]);
+
+      // Congedo nostro: la sessione finisce con "end", nessun "riagganciato".
+      const ws = await apri('CA_congedo');
+      ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'ciao', last: true }));
+      await attendi(50);
+      ws.close();
+      await attendi(50);
+      assert.ok(!eventi.some((e) => e.tipo === 'riagganciato' && e.chiamataId === 'CA_congedo'));
+    } finally {
+      relay.chiudi();
       server.close();
     }
   });

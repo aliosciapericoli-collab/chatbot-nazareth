@@ -128,6 +128,37 @@ describe('centralino', () => {
     assert.equal(pezzo[1].tipo, 'ascolta');
   });
 
+  test('il cliente riattacca mentre lascia i dati: la richiamata parte comunque', async () => {
+    const inviate = [];
+    const risposte = ['Certo. Mi dica prima il suo nome, per favore.', 'Grazie. Ora il numero su cui richiamarla.'];
+    const centralino = creaCentralino({
+      assistente: { rispondi: async () => ({ testo: risposte.shift(), fine: false }) },
+      conversazioni: creaConversationStore(),
+      isReceptionChiusa: () => true,
+      inoltroReception: false,
+      richiamataDisponibile: true,
+      notificaRichiamata: async (dati) => { inviate.push(dati); return true; },
+      log: () => {},
+    });
+    const numero = 'sip:+393331234567@203.0.113.5';
+    await centralino.gestisci({ tipo: 'parlato', chiamataId: 'R1', testo: 'Mi faccia richiamare', numeroChiamante: numero });
+    await centralino.gestisci({ tipo: 'parlato', chiamataId: 'R1', testo: 'Rossi', numeroChiamante: numero });
+    assert.deepEqual(await centralino.gestisci({ tipo: 'riagganciato', chiamataId: 'R1', numeroChiamante: numero }), [{ tipo: 'riaggancia' }]);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(inviate.length, 1);
+    assert.equal(inviate[0].richiamata.numero, '+393331234567');
+    assert.match(inviate[0].richiamata.motivo, /ha chiuso la chiamata mentre lasciava i dati/);
+    assert.equal(inviate[0].messages.length, 4);
+
+    // Chiamata senza richiesta di richiamata, o senza numero affidabile: nessuna email.
+    await centralino.gestisci({ tipo: 'parlato', chiamataId: 'R2', testo: 'Avete il parcheggio?', numeroChiamante: numero });
+    await centralino.gestisci({ tipo: 'riagganciato', chiamataId: 'R2', numeroChiamante: numero });
+    await centralino.gestisci({ tipo: 'parlato', chiamataId: 'R3', testo: 'Mi richiamate?', numeroChiamante: 'anonymous' });
+    await centralino.gestisci({ tipo: 'riagganciato', chiamataId: 'R3', numeroChiamante: 'anonymous' });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(inviate.length, 1);
+  });
+
   test('assistente bloccato o evento sconosciuto: ripiego, mai un errore', async () => {
     const bloccato = creaTest({ rispondi: () => new Promise(() => {}) });
     assert.equal((await bloccato.gestisci({ tipo: 'parlato', chiamataId: 'C1', testo: 'ciao' }))[0].testo, MESSAGGIO_RIPIEGO);
