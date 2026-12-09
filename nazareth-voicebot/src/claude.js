@@ -272,6 +272,52 @@ function pulisciPerVoce(testo) {
 }
 
 /**
+ * Voce in streaming: passa al chiamante ogni frase completa appena Claude la scrive, invece di
+ * aspettare la risposta intera (consiglio n. 1 di Twilio per ConversationRelay).
+ * Prudenze: l'ultima frase non parte mai prima della fine (potrebbe chiudere la chiamata);
+ * ci si ferma al primo "[" (blocchi FINE, RICHIAMATA, MANCA) e, se i prezzi non sono stati
+ * verificati in questo turno, alla prima frase con un importo in euro: il resto passa dai
+ * controlli normali.
+ */
+function creaEmettitore(suFrase, { importiConsentiti = false } = {}) {
+  let buffer = '';
+  let fermo = false;
+  const dette = [];
+  // Frase chiusa da . ! ? seguita da spazio e dall'inizio di un'altra frase (non da un blocco "[").
+  const FRASE = /^([\s\S]*?[.!?])\s+(?=[^\s[])/;
+  return {
+    aggiungi(delta) {
+      if (fermo) return;
+      buffer += delta;
+      let m;
+      while (!fermo && (m = FRASE.exec(buffer))) {
+        const frase = m[1];
+        if (frase.includes('[') || (!importiConsentiti && importiInEuro(frase).length)) {
+          fermo = true;
+          break;
+        }
+        buffer = buffer.slice(m[0].length);
+        const pulita = pulisciPerVoce(frase);
+        if (!pulita) continue;
+        dette.push(pulita);
+        try {
+          suFrase(pulita);
+        } catch {
+          // La voce è un di più: un errore qui non deve fermare la risposta.
+        }
+      }
+    },
+    detto: () => dette.join(' '),
+  };
+}
+
+// Quanti caratteri della risposta finale sono già stati detti in streaming.
+function caratteriGiaDetti(testo, emettitore) {
+  const detto = emettitore?.detto();
+  return detto && testo.startsWith(detto) ? detto.length : 0;
+}
+
+/**
  * Crea l'assistente. `client` si può sostituire con un finto client nei test.
  *
  * `rispondi(messages, datiChiamata)` riceve lo storico (Anthropic.MessageParam[]) e i dati
@@ -302,7 +348,7 @@ function creaAssistente({
   const tools = strumenti.map((s) => s.definizione);
   const opzioni = opzioniModello(model);
 
-  async function chiama(params) {
+  async function chiama(params, emettitore = null) {
     // Creato al primo uso: senza credenziali l'errore finisce nel messaggio di ripiego.
     // Nessun retry: Twilio abbandona il webhook dopo 15 secondi.
     anthropic ??= new Anthropic({ timeout: timeoutMs, maxRetries: 0 });
@@ -316,13 +362,19 @@ function creaAssistente({
       }, timeoutMs);
     });
     try {
-      const response = await Promise.race([
-        anthropic.messages.create(
-          { model, ...opzioni, ...params, ...(tools.length ? { tools } : {}) },
-          { signal: controller.signal, timeout: timeoutMs, maxRetries: 0 }
-        ),
-        scadenza,
-      ]);
+      const corpo = { model, ...opzioni, ...params, ...(tools.length ? { tools } : {}) };
+      const opzioniRichiesta = { signal: controller.signal, timeout: timeoutMs, maxRetries: 0 };
+      let richiesta;
+      if (emettitore && typeof anthropic.messages.stream === 'function') {
+        const flusso = anthropic.messages.stream(corpo, opzioniRichiesta);
+        flusso.on('text', (delta) => emettitore.aggiungi(delta));
+        // L'errore arriva comunque da finalMessage(): qui solo per non lasciarlo senza ascoltatori.
+        flusso.on('error', () => {});
+        richiesta = flusso.finalMessage();
+      } else {
+        richiesta = anthropic.messages.create(corpo, opzioniRichiesta);
+      }
+      const response = await Promise.race([richiesta, scadenza]);
       if (response.stop_reason === 'refusal') throw new ClaudeRispostaNonValidaError('refusal');
       return response;
     } finally {
@@ -369,11 +421,16 @@ function creaAssistente({
   }
 
   async function rispondi(messages, datiChiamata = {}) {
-    const system = bloccoSistema(sistema(datiChiamata));
-    const response = await chiama({ max_tokens: maxTokens, system, messages });
+    const { suFrase, ...dati } = datiChiamata;
+    const system = bloccoSistema(sistema(dati));
+    const emettitore = suFrase ? creaEmettitore(suFrase) : null;
+    const response = await chiama({ max_tokens: maxTokens, system, messages }, emettitore);
 
     const richieste = response.content.filter((b) => b.type === 'tool_use');
-    if (response.stop_reason !== 'tool_use' || richieste.length === 0) return interpreta(response);
+    if (response.stop_reason !== 'tool_use' || richieste.length === 0) {
+      const risultato = interpreta(response);
+      return { ...risultato, giaDetto: caratteriGiaDetti(risultato.testo, emettitore) };
+    }
 
     const completa = async () => {
       const eseguite = await Promise.all(
@@ -397,14 +454,16 @@ function creaAssistente({
         },
       ];
       // Seconda chiamata senza altri strumenti: deve arrivare una risposta da leggere.
+      const prezziDati = eseguite.some((r) => r.esito === 'disponibile');
+      const emettitoreFinale = suFrase ? creaEmettitore(suFrase, { importiConsentiti: prezziDati }) : null;
       const finale = await chiama({
         max_tokens: Math.max(maxTokens, 500),
         system,
         messages: conStrumenti,
         tool_choice: { type: 'none' },
-      });
-      const prezziDati = eseguite.some((r) => r.esito === 'disponibile');
-      return { ...interpreta(finale, { prezziDati }), esitiStrumenti: eseguite.map((r) => r.esito) };
+      }, emettitoreFinale);
+      const risultato = interpreta(finale, { prezziDati });
+      return { ...risultato, giaDetto: caratteriGiaDetti(risultato.testo, emettitoreFinale), esitiStrumenti: eseguite.map((r) => r.esito) };
     };
 
     return { inVerifica: true, completa };
@@ -415,6 +474,7 @@ function creaAssistente({
 
 module.exports = {
   creaAssistente,
+  creaEmettitore,
   ClaudeTimeoutError,
   ClaudeRispostaNonValidaError,
   SYSTEM_PROMPT,

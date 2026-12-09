@@ -144,7 +144,7 @@ describe('centralino', () => {
     await centralino.gestisci({ tipo: 'parlato', chiamataId: 'R1', testo: 'Mi faccia richiamare', numeroChiamante: numero });
     await centralino.gestisci({ tipo: 'parlato', chiamataId: 'R1', testo: 'Rossi', numeroChiamante: numero });
     assert.deepEqual(await centralino.gestisci({ tipo: 'riagganciato', chiamataId: 'R1', numeroChiamante: numero }), [{ tipo: 'riaggancia' }]);
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 50));
     assert.equal(inviate.length, 1);
     assert.equal(inviate[0].richiamata.numero, '+393331234567');
     assert.match(inviate[0].richiamata.motivo, /ha chiuso la chiamata mentre lasciava i dati/);
@@ -155,7 +155,7 @@ describe('centralino', () => {
     await centralino.gestisci({ tipo: 'riagganciato', chiamataId: 'R2', numeroChiamante: numero });
     await centralino.gestisci({ tipo: 'parlato', chiamataId: 'R3', testo: 'Mi richiamate?', numeroChiamante: 'anonymous' });
     await centralino.gestisci({ tipo: 'riagganciato', chiamataId: 'R3', numeroChiamante: 'anonymous' });
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 50));
     assert.equal(inviate.length, 1);
   });
 

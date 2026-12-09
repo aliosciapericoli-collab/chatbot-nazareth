@@ -178,7 +178,7 @@ function creaCentralino({
     return /\b(numero|nome|cifre|continui)\b/i.test(testo);
   }
 
-  async function parlato({ chiamataId, testo, numeroChiamante }) {
+  async function parlato({ chiamataId, testo, numeroChiamante, suFrase }) {
     const domanda = (testo || '').trim();
     if (!domanda) {
       log(chiamataId, 'parlato_vuoto');
@@ -209,7 +209,7 @@ function creaCentralino({
     const inizio = Date.now();
     try {
       const risposta = await conLimiteDiTempo(
-        assistente.rispondi(messages, { ...datiChiamata, chiamataId }),
+        assistente.rispondi(messages, { ...datiChiamata, chiamataId, ...(suFrase ? { suFrase } : {}) }),
         limiteRispostaMs
       );
 
@@ -238,7 +238,9 @@ function creaCentralino({
   }
 
   // Risposta finale di Claude: richiamata, congedo oppure nuovo ascolto.
-  function concludi(chiamataId, { testo: risposta, fine, richiamata, prezzoBloccato, mancante }, messages, numeroAffidabile) {
+  function concludi(chiamataId, { testo: risposta, fine, richiamata, prezzoBloccato, mancante, giaDetto = 0 }, messages, numeroAffidabile) {
+    // Con la voce in streaming parte della risposta è già stata detta: l'adattatore manda il resto.
+    const parlaRisposta = () => (giaDetto > 0 ? { ...parla(risposta), giaDetto } : parla(risposta));
     if (prezzoBloccato) log(chiamataId, 'prezzo_bloccato');
     if (mancante) {
       // Nei log solo l'evento: il testo della domanda va soltanto a chi gestisce il bot.
@@ -253,13 +255,17 @@ function creaCentralino({
       gestisciRichiamata(chiamataId, richiamata, [...messages, { role: 'assistant', content: risposta }], numeroAffidabile);
     }
 
-    if (fine) return chiudi(chiamataId, risposta, 'congedo');
+    if (fine) {
+      log(chiamataId, 'chiusura', { causa: 'congedo' });
+      conversazioni.elimina(chiamataId);
+      return [parlaRisposta(), azioni.riaggancia()];
+    }
 
     // Nello storico resta solo il testo detto al chiamante: i dati degli strumenti no,
     // così i prezzi vengono sempre riverificati.
     messages.push({ role: 'assistant', content: risposta });
     conversazioni.salva(chiamataId, messages);
-    return [parla(risposta), ascolta('continua', 1)];
+    return [parlaRisposta(), ascolta('continua', 1)];
   }
 
   function avviaVerifica(chiamataId, completa, messages, numeroAffidabile) {

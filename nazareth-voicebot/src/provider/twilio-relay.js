@@ -163,19 +163,46 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
 
     const evento = (dati) => ({ ...dati, ...chiamata });
 
+    // Frasi della risposta mandate a Twilio mentre Claude scrive (last: false): la voce parte
+    // alla prima frase pronta. Il resto arriva con le azioni del centralino (last: true).
+    let dettoInStreaming = '';
+    const suFrase = (frase) => {
+      if (chiusa) return;
+      invia({ type: 'text', token: `${frase} `, last: false });
+      dettoInStreaming += (dettoInStreaming ? ' ' : '') + frase;
+      ultimoTesto = dettoInStreaming;
+    };
+    // Parte di una risposta non ancora detta in streaming.
+    const restoDa = (azione) => (azione.giaDetto ? azione.testo.slice(azione.giaDetto).trim() : azione.testo);
+
     // Esegue le azioni del centralino sulla sessione.
     async function esegui(azioni) {
       // Congedo o inoltro: tutto passa al webhook di fine sessione, frase compresa.
       if (azioni.some((a) => a.tipo === 'riaggancia' || a.tipo === 'inoltra')) {
         fermaSilenzio();
-        invia({ type: 'end', handoffData: JSON.stringify({ azioni }) });
+        const giaDetto = azioni.reduce((n, a) => n + (a.giaDetto || 0), 0);
+        const perWebhook = azioni
+          .map((a) => (a.giaDetto ? { tipo: a.tipo, testo: restoDa(a), lingua: a.lingua } : a))
+          .filter((a) => a.tipo !== 'parla' || a.testo);
+        const fine = { type: 'end', handoffData: JSON.stringify({ azioni: perWebhook }) };
+        if (giaDetto > 0 && ws.readyState === ws.OPEN) {
+          // La parte già detta in streaming deve finire di suonare prima della chiusura.
+          ws.send(JSON.stringify({ type: 'text', token: '', last: true }));
+          chiusa = true;
+          const attesa = Math.min(giaDetto * MS_PER_CARATTERE, 10000);
+          setTimeout(() => {
+            if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(fine));
+          }, attesa).unref?.();
+          return;
+        }
+        invia(fine);
         chiusa = true;
         return;
       }
       let detto = '';
       for (const azione of azioni) {
         if (azione.tipo === 'parla') {
-          invia({ type: 'text', token: azione.testo, last: true });
+          invia({ type: 'text', token: restoDa(azione), last: true });
           detto += (detto ? ' ' : '') + azione.testo;
           ultimoTesto = detto;
         } else if (azione.tipo === 'ascolta') {
@@ -231,7 +258,10 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
           }
           annullaRipresa();
           fermaSilenzio();
-          accoda(() => centralino().gestisci(evento({ tipo: 'parlato', testo: msg.voicePrompt || '' })));
+          accoda(() => {
+            dettoInStreaming = '';
+            return centralino().gestisci(evento({ tipo: 'parlato', testo: msg.voicePrompt || '', suFrase }));
+          });
           break;
         case 'interrupt':
           // Il cliente (o un rumore) ha fermato la voce. Se poi non arriva nessuna frase, senza un

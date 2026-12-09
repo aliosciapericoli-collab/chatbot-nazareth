@@ -242,3 +242,54 @@ describe('fine della sessione', () => {
     }
   });
 });
+
+describe('risposta in streaming sul WebSocket', () => {
+  test('le frasi partono con last:false, il resto chiude con last:true; il congedo attende la voce', async () => {
+    const relay = creaServerRelay({
+      segreto: AUTH_TOKEN,
+      silenzioMs: 60000,
+      centralino: () => ({
+        gestisci: async (e) => {
+          if (e.tipo !== 'parlato') return [{ tipo: 'riaggancia' }];
+          e.suFrase('Prima frase.');
+          if (e.testo === 'ciao') return [{ tipo: 'parla', testo: 'Prima frase. Arrivederci.', lingua: 'it-IT', giaDetto: 12 }, { tipo: 'riaggancia' }];
+          return [{ tipo: 'parla', testo: 'Prima frase. Seconda?', lingua: 'it-IT', giaDetto: 12 }, { tipo: 'ascolta', lingua: 'it-IT', contesto: { motivo: 'continua', tentativo: 1 } }];
+        },
+      }),
+    });
+    const server = http.createServer();
+    relay.collega(server);
+    await new Promise((r) => server.listen(0, r));
+    const ws = new WebSocket(`ws://localhost:${server.address().port}/relay`);
+    const ricevuti = [];
+    ws.on('message', (m) => ricevuti.push(JSON.parse(m)));
+    try {
+      await new Promise((r) => ws.on('open', r));
+      ws.send(JSON.stringify({ type: 'setup', callSid: 'CA_stream', from: '+393331234567', customParameters: { gettone: creaGettone(AUTH_TOKEN, 'CA_stream') } }));
+      await attendi(20);
+      ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'orari', last: true }));
+      await attendi(50);
+      assert.deepEqual(ricevuti, [
+        { type: 'text', token: 'Prima frase. ', last: false },
+        { type: 'text', token: 'Seconda?', last: true },
+      ]);
+
+      ricevuti.length = 0;
+      ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'ciao', last: true }));
+      await attendi(50);
+      // Subito la voce, la chiusura solo dopo il tempo di lettura della parte già detta.
+      assert.deepEqual(ricevuti.slice(0, 2), [
+        { type: 'text', token: 'Prima frase. ', last: false },
+        { type: 'text', token: '', last: true },
+      ]);
+      assert.ok(!ricevuti.some((m) => m.type === 'end'));
+      await attendi(12 * MS_PER_CARATTERE + 100);
+      const fine = ricevuti.find((m) => m.type === 'end');
+      assert.deepEqual(JSON.parse(fine.handoffData).azioni, [{ tipo: 'parla', testo: 'Arrivederci.', lingua: 'it-IT' }, { tipo: 'riaggancia' }]);
+    } finally {
+      ws.close();
+      relay.chiudi();
+      server.close();
+    }
+  });
+});
