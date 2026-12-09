@@ -83,3 +83,40 @@ describe('assistente in streaming', () => {
     assert.equal(r.giaDetto, 0);
   });
 });
+
+describe('cache pronta durante il benvenuto', () => {
+  test('preriscalda: max_tokens 0, stessa parte fissa del prompt e stesse impostazioni del traffico vero', async () => {
+    const richieste = [];
+    const client = { messages: { create: async (p) => { richieste.push(p); return { content: [{ type: 'text', text: 'Ok.' }], stop_reason: 'end_turn' }; } } };
+    const assistente = creaAssistente({ client, model: 'claude-haiku-5-5', preriscaldamento: true });
+    assert.equal(await assistente.preriscalda({ richiamataDisponibile: true }), true);
+    await assistente.rispondi([{ role: 'user', content: 'Ciao' }], { richiamataDisponibile: true });
+    const [caldo, vero] = richieste;
+    assert.equal(caldo.max_tokens, 0);
+    assert.deepEqual(caldo.system[0], vero.system[0]);
+    assert.deepEqual(caldo.system[0].cache_control, { type: 'ephemeral' });
+    assert.deepEqual(caldo.thinking, vero.thinking);
+    assert.deepEqual(caldo.output_config, vero.output_config);
+    // Un errore non disturba nulla.
+    const rotto = creaAssistente({ client: { messages: { create: async () => { throw new Error('giù'); } } }, preriscaldamento: true });
+    assert.equal(await rotto.preriscalda(), false);
+  });
+
+  test('il centralino lo avvia all\'arrivo della chiamata, senza aspettarlo', async () => {
+    const { creaCentralino } = require('../src/centralino/centralino');
+    const { creaConversationStore } = require('../src/conversation-store');
+    const chiamate = [];
+    const centralino = creaCentralino({
+      assistente: { rispondi: async () => ({ testo: 'x', fine: false }), preriscalda: (d) => { chiamate.push(d); return new Promise(() => {}); } },
+      conversazioni: creaConversationStore(),
+      isReceptionChiusa: () => true,
+      inoltroReception: false,
+      richiamataDisponibile: true,
+      log: () => {},
+    });
+    const azioni = await centralino.gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'P1' });
+    assert.equal(azioni[0].tipo, 'parla');
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(chiamate, [{ richiamataDisponibile: true }]);
+  });
+});

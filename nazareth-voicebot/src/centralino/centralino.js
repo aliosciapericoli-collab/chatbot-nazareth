@@ -110,7 +110,18 @@ function creaCentralino({
     return [parla(testo), azioni.riaggancia()];
   }
 
+  // Cache del prompt pronta mentre il chiamante ascolta il benvenuto (non blocca la chiamata).
+  function preriscalda() {
+    if (typeof assistente.preriscalda !== 'function') return;
+    setImmediate(() => {
+      Promise.resolve()
+        .then(() => assistente.preriscalda({ richiamataDisponibile: Boolean(richiamataOra()) }))
+        .catch(() => {});
+    });
+  }
+
   function accogli(motivo) {
+    preriscalda();
     const chiave = motivo === 'occupata' && !richiamataOra() && intro.occupataSenzaRichiamata ? 'occupataSenzaRichiamata' : motivo;
     return [parla(intro[chiave]), ascolta(motivo, 1)];
   }

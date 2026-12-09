@@ -342,7 +342,10 @@ function creaAssistente({
   sistema = systemPer,
   importiConsentiti = IMPORTI_BASE_DI_CONOSCENZA,
   messaggioPrezzoNonVerificato = MESSAGGIO_PREZZO_NON_VERIFICATO,
+  // Cache scaldata all'arrivo della chiamata: attiva con il client vero, a scelta nei test.
+  preriscaldamento,
 } = {}) {
+  const preriscaldaAttivo = preriscaldamento ?? !client;
   let anthropic = client;
   const perNome = new Map(strumenti.map((s) => [s.definizione.name, s]));
   const tools = strumenti.map((s) => s.definizione);
@@ -469,7 +472,33 @@ function creaAssistente({
     return { inVerifica: true, completa };
   }
 
-  return { rispondi, model };
+  // Mentre il chiamante ascolta il benvenuto (6-10 secondi) si scrive in cache la parte fissa
+  // del prompt: la prima risposta vera non deve rileggere migliaia di token. Con chiamate rare
+  // la cache (5 minuti) è sempre fredda. max_tokens 0: nessun testo generato, si paga solo
+  // la scrittura in cache. Stesse impostazioni del traffico vero, altrimenti la cache non serve.
+  // https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+  async function preriscalda(datiChiamata = {}) {
+    if (!preriscaldaAttivo) return false;
+    try {
+      anthropic ??= new Anthropic({ timeout: timeoutMs, maxRetries: 0 });
+      await anthropic.messages.create(
+        {
+          model,
+          ...opzioni,
+          max_tokens: 0,
+          system: bloccoSistema(sistema(datiChiamata)),
+          messages: [{ role: 'user', content: 'Pronto?' }],
+          ...(tools.length ? { tools } : {}),
+        },
+        { timeout: timeoutMs, maxRetries: 0 }
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return { rispondi, preriscalda, model };
 }
 
 module.exports = {
