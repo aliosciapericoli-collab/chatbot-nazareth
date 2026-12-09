@@ -190,7 +190,7 @@ async function analizzaRichieste({ client, model, frasiClienti, mancanti, timeou
       system: 'Analizzi le telefonate ricevute dal receptionist virtuale di un hotel. Scrivi in italiano, testo semplice senza markdown, al massimo 150 parole. Non riportare nomi, numeri di telefono o altri dati personali dei chiamanti.',
       messages: [{
         role: 'user',
-        content: `Frasi dette dai clienti ieri (tra parentesi le ultime cifre dell'identificativo della chiamata):\n${elenco}\n\nDomande a cui il bot non ha saputo rispondere:\n${senzaRisposta}\n\nIn tre brevi paragrafi: 1) cosa hanno chiesto di più i clienti; 2) dove il bot sembra aver faticato (domande ripetute, frasi non capite, richieste di parlare con una persona); 3) quali informazioni conviene aggiungere alla base di conoscenza. Non inventare risposte: indica solo gli argomenti.`,
+        content: `Frasi dette dai clienti ieri (tra parentesi le ultime cifre dell'identificativo della chiamata):\n${elenco}\n\nDomande a cui il bot non ha saputo rispondere:\n${senzaRisposta}\n\nIn tre brevi paragrafi: 1) cosa hanno chiesto di più i clienti; 2) dove il bot sembra aver faticato (domande ripetute, frasi non capite, richieste di parlare con una persona); 3) quali informazioni conviene aggiungere alla base di conoscenza: SOLO argomenti presi dalle domande a cui il bot non ha saputo rispondere (tutto il resto il bot lo sa già, per esempio parcheggio, animali, orari, richiamata); se non ce ne sono scrivi "Nessuna informazione da aggiungere.". Non inventare risposte: indica solo gli argomenti.`,
       }],
     }, { timeout: timeoutMs });
     return risposta.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() || null;

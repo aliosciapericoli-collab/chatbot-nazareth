@@ -8,6 +8,7 @@ const {
   componiPromptClaudeCode,
   calcolaStatistiche,
   periodoIeri,
+  analizzaRichieste,
 } = require('../src/notifiche/report-giornaliero');
 
 const IERI = { giorno: '2026-11-21', da: new Date('2026-11-20T23:00:00Z'), a: new Date('2026-11-21T23:00:00Z') };
@@ -141,5 +142,15 @@ describe('report giornaliero', () => {
     const report = creaReportGiornaliero({ destinatario: 'gestore@example.com' });
     assert.equal(report.attivo, false);
     assert.equal(await report.controlla(), false);
+  });
+});
+
+describe('analisi delle richieste', () => {
+  test('suggerisce aggiunte solo dalle domande senza risposta', async () => {
+    let richiesta;
+    const client = { messages: { create: async (p) => { richiesta = p; return { content: [{ type: 'text', text: 'ok' }] }; } } };
+    assert.equal(await analizzaRichieste({ client, model: 'm', frasiClienti: [{ chiamata: 'CA1234', testo: 'C\'è il parcheggio?' }], mancanti: [] }), 'ok');
+    assert.match(richiesta.messages[0].content, /SOLO argomenti presi dalle domande a cui il bot non ha saputo rispondere/);
+    assert.match(richiesta.messages[0].content, /Nessuna informazione da aggiungere/);
   });
 });
