@@ -194,3 +194,75 @@ describe('indipendenza dal provider', () => {
     assert.deepEqual(uscita.map((a) => a.verbo), ['parla', 'ascolta']);
   });
 });
+
+describe('agente vocale esterno (ElevenLabs)', () => {
+  const URI = 'sip:+3907611564612@sip.rtc.elevenlabs.io;transport=tcp';
+
+  function creaConAgente({ chiusa = true, inoltroReception = false } = {}) {
+    const log = [];
+    const centralino = creaCentralino({
+      assistente: { rispondi: async () => ({ testo: 'Risposta.', fine: false }) },
+      conversazioni: creaConversationStore(),
+      numeroReception: '+3907611564612',
+      inoltroReception,
+      limiteRispostaMs: 100,
+      isReceptionChiusa: () => chiusa,
+      log: (...args) => log.push(args),
+      agenteEsterno: URI,
+    });
+    return { gestisci: async (evento) => verificaAzioni(await centralino.gestisci(evento)), log };
+  }
+
+  test('di notte e con la reception già provata a monte la chiamata passa all\'agente', async () => {
+    const notte = creaConAgente({ chiusa: true });
+    assert.deepEqual(await notte.gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'E1' }), [
+      { tipo: 'collega', uri: URI, contesto: { motivo: 'chiusa' } },
+    ]);
+    assert.ok(notte.log.some(([id, evento, d]) => id === 'E1' && evento === 'agente_esterno' && d.motivo === 'chiusa'));
+
+    const giorno = creaConAgente({ chiusa: false, inoltroReception: false });
+    assert.deepEqual(await giorno.gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'E2' }), [
+      { tipo: 'collega', uri: URI, contesto: { motivo: 'occupata' } },
+    ]);
+  });
+
+  test('con l\'inoltro attivo la reception squilla prima, poi passa all\'agente', async () => {
+    const { gestisci } = creaConAgente({ chiusa: false, inoltroReception: true });
+    assert.equal((await gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'E3' }))[0].tipo, 'inoltra');
+    assert.deepEqual(await gestisci({ tipo: 'esito_inoltro', chiamataId: 'E3', esito: 'nessuna_risposta' }), [
+      { tipo: 'collega', uri: URI, contesto: { motivo: 'occupata' } },
+    ]);
+  });
+
+  test('se l\'agente non risponde, risponde l\'assistente interno', async () => {
+    const { gestisci, log } = creaConAgente();
+    for (const esito of ['fallito', 'occupato', 'nessuna_risposta']) {
+      const azioni = await gestisci({ tipo: 'esito_agente', chiamataId: 'E4', esito, contesto: { motivo: 'chiusa' } });
+      assert.equal(azioni[0].testo, INTRO.chiusa, esito);
+      assert.deepEqual(azioni[1], { tipo: 'ascolta', lingua: 'it-IT', contesto: { motivo: 'chiusa', tentativo: 1 } });
+    }
+    const occupata = await gestisci({ tipo: 'esito_agente', chiamataId: 'E5', esito: 'fallito', contesto: { motivo: 'occupata' } });
+    assert.equal(occupata[0].testo, INTRO.occupataSenzaRichiamata);
+    // Un contesto manomesso non sceglie un testo interno.
+    const manomesso = await gestisci({ tipo: 'esito_agente', chiamataId: 'E6', esito: 'fallito', contesto: { motivo: 'occupataSenzaRichiamata' } });
+    assert.equal(manomesso[0].testo, INTRO.chiusa);
+    assert.ok(log.some(([, evento]) => evento === 'agente_esterno_fallito'));
+  });
+
+  test('conversazione con l\'agente conclusa o chiamata annullata: si chiude', async () => {
+    const { gestisci } = creaConAgente();
+    for (const esito of ['risposto', 'annullato']) {
+      assert.deepEqual(await gestisci({ tipo: 'esito_agente', chiamataId: 'E7', esito, contesto: { motivo: 'chiusa' } }), [{ tipo: 'riaggancia' }]);
+    }
+  });
+
+  test('Twilio: il passaggio all\'agente è un Dial verso l\'indirizzo SIP, con ritorno all\'esito', () => {
+    const { renderizza } = creaProviderTwilio({ voce: 'Polly.Bianca-Neural' });
+    assert.equal(
+      renderizza([{ tipo: 'collega', uri: URI, contesto: { motivo: 'occupata' } }]),
+      '<?xml version="1.0" encoding="UTF-8"?><Response>' +
+        '<Dial action="/agente-esterno-status?motivo=occupata" method="POST" timeout="15" answerOnBridge="true">' +
+        `<Sip>${URI}</Sip></Dial></Response>`
+    );
+  });
+});

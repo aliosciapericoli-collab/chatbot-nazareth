@@ -289,3 +289,15 @@ describe('conversation store', () => {
     assert.equal(store.storico('CA_ttl').length, 0);
   });
 });
+
+describe('agente vocale esterno: esito del collegamento', () => {
+  test('/agente-esterno-status: agente non raggiungibile passa all\'assistente interno, conversazione conclusa chiude', async () => {
+    const fallito = await postTwilio('/agente-esterno-status?motivo=chiusa', { CallSid: 'CA_agente', DialCallStatus: 'failed' });
+    assert.equal(fallito.status, 200);
+    assert.match(fallito.body, /Nazareth Residence, sono l'assistente virtuale/);
+    assert.match(fallito.body, /<Gather input="speech"/);
+    const concluso = await postTwilio('/agente-esterno-status?motivo=chiusa', { CallSid: 'CA_agente', DialCallStatus: 'completed' });
+    assert.match(concluso.body, /<Response><Hangup\/><\/Response>/);
+    assert.equal((await postTwilio('/agente-esterno-status?motivo=chiusa', { CallSid: 'CA_agente' }, { firma: 'errata' })).status, 403);
+  });
+});

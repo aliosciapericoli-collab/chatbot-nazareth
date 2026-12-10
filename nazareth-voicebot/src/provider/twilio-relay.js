@@ -177,8 +177,8 @@ function creaServerRelay({ centralino, segreto, silenzioMs = 10000, log = () => 
 
     // Esegue le azioni del centralino sulla sessione.
     async function esegui(azioni) {
-      // Congedo o inoltro: tutto passa al webhook di fine sessione, frase compresa.
-      if (azioni.some((a) => a.tipo === 'riaggancia' || a.tipo === 'inoltra')) {
+      // Congedo, inoltro o passaggio all'agente esterno: tutto passa al webhook di fine sessione, frase compresa.
+      if (azioni.some((a) => a.tipo === 'riaggancia' || a.tipo === 'inoltra' || a.tipo === 'collega')) {
         fermaSilenzio();
         const giaDetto = azioni.reduce((n, a) => n + (a.giaDetto || 0), 0);
         const perWebhook = azioni

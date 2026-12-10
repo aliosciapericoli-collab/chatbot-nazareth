@@ -16,7 +16,10 @@
  * @typedef {{ tipo: 'silenzio', chiamataId: string, contesto: ContestoAscolto }} EventoSilenzio
  * @typedef {{ tipo: 'prosegui', chiamataId: string, contesto: { motivo: string } }} EventoProsegui
  * @typedef {{ tipo: 'riagganciato', chiamataId: string, numeroChiamante?: string|null }} EventoRiagganciato
- * @typedef {EventoChiamataInArrivo | EventoEsitoInoltro | EventoParlato | EventoSilenzio | EventoProsegui} Evento
+ * @typedef {{ tipo: 'esito_agente', chiamataId: string, esito: EsitoInoltro, contesto: { motivo: string } }} EventoEsitoAgente
+ *   fine del collegamento con l'agente vocale esterno (ElevenLabs): se non ha risposto
+ *   il centralino passa all'assistente interno
+ * @typedef {EventoChiamataInArrivo | EventoEsitoInoltro | EventoParlato | EventoSilenzio | EventoProsegui | EventoEsitoAgente} Evento
  *
  * @typedef {'risposto' | 'occupato' | 'nessuna_risposta' | 'fallito' | 'annullato'} EsitoInoltro
  *
@@ -38,18 +41,21 @@
  *   dopo aver eseguito le azioni precedenti (serve a spezzare un'elaborazione lunga in due
  *   richieste del provider). Ultima azione della lista.
  * - riaggancia: chiude la chiamata. Ultima azione della lista.
+ * - collega: passa la chiamata all'agente vocale esterno all'indirizzo SIP `uri`; alla fine
+ *   l'adattatore invia un evento `esito_agente` con lo stesso `contesto`. Ultima azione della lista.
  *
  * @typedef {{ tipo: 'parla', testo: string, lingua: string }} AzioneParla
  * @typedef {{ tipo: 'ascolta', lingua: string, contesto: ContestoAscolto }} AzioneAscolta
  * @typedef {{ tipo: 'inoltra', numero: string, squilloSec: number }} AzioneInoltra
  * @typedef {{ tipo: 'riaggancia' }} AzioneRiaggancia
  * @typedef {{ tipo: 'prosegui', contesto: { motivo: string } }} AzioneProsegui
- * @typedef {AzioneParla | AzioneAscolta | AzioneInoltra | AzioneRiaggancia | AzioneProsegui} Azione
+ * @typedef {{ tipo: 'collega', uri: string, contesto: { motivo: string } }} AzioneCollega
+ * @typedef {AzioneParla | AzioneAscolta | AzioneInoltra | AzioneRiaggancia | AzioneProsegui | AzioneCollega} Azione
  */
 
-const TIPI_EVENTO = ['chiamata_in_arrivo', 'esito_inoltro', 'parlato', 'silenzio', 'prosegui', 'riagganciato'];
+const TIPI_EVENTO = ['chiamata_in_arrivo', 'esito_inoltro', 'parlato', 'silenzio', 'prosegui', 'riagganciato', 'esito_agente'];
 const ESITI_INOLTRO = ['risposto', 'occupato', 'nessuna_risposta', 'fallito', 'annullato'];
-const AZIONI_FINALI = new Set(['ascolta', 'inoltra', 'riaggancia', 'prosegui']);
+const AZIONI_FINALI = new Set(['ascolta', 'inoltra', 'riaggancia', 'prosegui', 'collega']);
 
 const azioni = {
   parla: (testo, lingua) => ({ tipo: 'parla', testo, lingua }),
@@ -57,6 +63,7 @@ const azioni = {
   inoltra: (numero, squilloSec) => ({ tipo: 'inoltra', numero, squilloSec }),
   riaggancia: () => ({ tipo: 'riaggancia' }),
   prosegui: (contesto) => ({ tipo: 'prosegui', contesto }),
+  collega: (uri, contesto) => ({ tipo: 'collega', uri, contesto }),
 };
 
 // Controlla che la lista rispetti il protocollo: usata nei test e dagli adattatori.
@@ -65,7 +72,7 @@ function verificaAzioni(lista) {
     throw new Error('Il centralino deve restituire almeno un\'azione');
   }
   lista.forEach((azione, i) => {
-    if (!['parla', 'ascolta', 'inoltra', 'riaggancia', 'prosegui'].includes(azione.tipo)) {
+    if (!['parla', 'ascolta', 'inoltra', 'riaggancia', 'prosegui', 'collega'].includes(azione.tipo)) {
       throw new Error(`Azione sconosciuta: ${azione.tipo}`);
     }
     if (AZIONI_FINALI.has(azione.tipo) && i !== lista.length - 1) {
@@ -73,7 +80,7 @@ function verificaAzioni(lista) {
     }
   });
   if (!AZIONI_FINALI.has(lista.at(-1).tipo)) {
-    throw new Error('La lista deve finire con ascolta, inoltra, riaggancia o prosegui');
+    throw new Error('La lista deve finire con ascolta, inoltra, riaggancia, prosegui o collega');
   }
   return lista;
 }

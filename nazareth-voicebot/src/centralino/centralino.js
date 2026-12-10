@@ -87,6 +87,9 @@ function creaCentralino({
   // Domanda a cui la base di conoscenza non risponde: si segnala a chi gestisce il bot.
   // Chiamata dopo la risposta al provider; non deve mai lanciare.
   segnalaMancante = () => {},
+  // Indirizzo SIP dell'agente vocale esterno (ElevenLabs). Se c'è, le chiamate che
+  // l'assistente interno avrebbe preso passano a lui; se non risponde, risponde l'interno.
+  agenteEsterno = null,
 }) {
   const testi = {
     RICHIESTA_DOPO_SILENZIO,
@@ -120,30 +123,52 @@ function creaCentralino({
     });
   }
 
-  function accogli(motivo) {
+  // Benvenuto e primo ascolto dell'assistente interno.
+  function accogliInterno(motivo) {
     preriscalda();
     const chiave = motivo === 'occupata' && !richiamataOra() && intro.occupataSenzaRichiamata ? 'occupataSenzaRichiamata' : motivo;
     return [parla(intro[chiave]), ascolta(motivo, 1)];
   }
 
+  // Con l'agente esterno configurato la chiamata passa a lui, con il motivo per il ripiego.
+  function accogli(chiamataId, motivo) {
+    if (agenteEsterno) {
+      log(chiamataId, 'agente_esterno', { motivo });
+      return [azioni.collega(agenteEsterno, { motivo })];
+    }
+    return accogliInterno(motivo);
+  }
+
   function chiamataInArrivo({ chiamataId }) {
     if (isReceptionChiusa()) {
       log(chiamataId, 'assistente', { motivo: 'chiusa' });
-      return accogli('chiusa');
+      return accogli(chiamataId, 'chiusa');
     }
     if (!inoltroReception) {
       // La chiamata arriva qui solo se la reception non ha risposto a monte.
       log(chiamataId, 'assistente', { motivo: 'occupata', inoltro: 'a_monte' });
-      return accogli('occupata');
+      return accogli(chiamataId, 'occupata');
     }
     log(chiamataId, 'inoltro_reception');
     return [azioni.inoltra(numeroReception, squilloSec)];
   }
 
+  // Fine del collegamento con l'agente esterno: se non ha risposto (errore, rifiuto,
+  // nessuna risposta) il cliente non resta senza nessuno, risponde l'assistente interno.
+  function esitoAgente({ chiamataId, esito, contesto = {} }) {
+    if (INOLTRO_NON_RIUSCITO.has(esito)) {
+      const motivo = ['chiusa', 'occupata'].includes(contesto.motivo) ? contesto.motivo : 'chiusa';
+      log(chiamataId, 'agente_esterno_fallito', { esito, motivo });
+      return accogliInterno(motivo);
+    }
+    log(chiamataId, 'chiusura', { causa: esito === 'risposto' ? 'agente_esterno' : 'annullata' });
+    return [azioni.riaggancia()];
+  }
+
   function esitoInoltro({ chiamataId, esito }) {
     if (INOLTRO_NON_RIUSCITO.has(esito)) {
       log(chiamataId, 'assistente', { motivo: 'occupata', esito });
-      return accogli('occupata');
+      return accogli(chiamataId, 'occupata');
     }
     // Conversazione con la reception conclusa o chiamata annullata.
     log(chiamataId, 'chiusura', { causa: esito === 'risposto' ? 'reception' : 'annullata' });
@@ -355,6 +380,7 @@ function creaCentralino({
     riagganciato,
     chiamata_in_arrivo: chiamataInArrivo,
     esito_inoltro: esitoInoltro,
+    esito_agente: esitoAgente,
     silenzio,
     parlato,
     prosegui,

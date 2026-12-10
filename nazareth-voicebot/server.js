@@ -135,6 +135,10 @@ function createApp({
 
   const inoltroReception = process.env.RECEPTION_FORWARD !== 'false';
   const maxTurni = Number.parseInt(process.env.CONVERSATION_MAX_TURNS, 10) || 10;
+  // Agente vocale ElevenLabs (ELEVENLABS_SIP_URI, es. sip:+3907611564612@sip.rtc.elevenlabs.io;transport=tcp):
+  // risponde lui al posto dell'assistente interno, che resta di riserva se non risponde.
+  // Si spegne togliendo la variabile.
+  const agenteEsterno = /^sips?:\S+$/.test(process.env.ELEVENLABS_SIP_URI || '') ? process.env.ELEVENLABS_SIP_URI : null;
 
   const centralino = creaCentralino({
     assistente,
@@ -157,6 +161,7 @@ function createApp({
     trascrivi: archivio.trascrivi,
     giorniConservazione: archivio.attivo ? archivio.giorni : 0,
     segnalaMancante: segnalatoreMancanti.segnala,
+    agenteEsterno,
   });
 
   // Linea demo (DEMO_PHONE_NUMBER): stesso server, ma struttura dimostrativa. Le sue chiamate
@@ -214,6 +219,7 @@ function createApp({
       archivioGiorni: archivio.attivo ? archivio.giorni : null,
       lineaDemo: numeroDemo,
       emailMancanti: segnalatoreMancanti.configurato ? destinatarioMancanti : null,
+      agenteEsterno: Boolean(agenteEsterno),
     }),
   }));
 

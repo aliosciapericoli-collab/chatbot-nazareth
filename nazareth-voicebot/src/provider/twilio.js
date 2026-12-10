@@ -13,7 +13,11 @@ const PERCORSI = {
   silenzio: '/assistente',
   parlato: '/handle-speech',
   prosegui: '/prosegui',
+  esitoAgente: '/agente-esterno-status',
 };
+
+// Secondi di attesa della risposta dell'agente esterno prima di passare all'assistente interno.
+const ATTESA_AGENTE_SEC = 15;
 
 // DialCallStatus di Twilio → esito neutro.
 // https://www.twilio.com/docs/voice/twiml/dial
@@ -95,6 +99,19 @@ function creaProviderTwilio({ voce, validaFirma = true, publicBaseUrl, authToken
         case 'riaggancia':
           response.hangup();
           break;
+        case 'collega': {
+          // Agente vocale esterno via SIP. answerOnBridge: il chiamante sente squillare
+          // finché l'agente non risponde. Alla fine Twilio chiama esitoAgente.
+          const query = new URLSearchParams({ motivo: azione.contesto?.motivo ?? '' });
+          const dial = response.dial({
+            action: `${PERCORSI.esitoAgente}?${query}`,
+            method: 'POST',
+            timeout: ATTESA_AGENTE_SEC,
+            answerOnBridge: true,
+          });
+          dial.sip(azione.uri);
+          break;
+        }
         case 'prosegui':
           response.redirect(
             { method: 'POST' },
@@ -163,6 +180,13 @@ function creaProviderTwilio({ voce, validaFirma = true, publicBaseUrl, authToken
       tipo: 'esito_inoltro',
       chiamataId: req.body.CallSid,
       esito: ESITI_DIAL[req.body.DialCallStatus] ?? 'fallito',
+    })));
+
+    r.post(PERCORSI.esitoAgente, verificaTwilio, gestisci((req) => ({
+      tipo: 'esito_agente',
+      chiamataId: req.body.CallSid,
+      esito: ESITI_DIAL[req.body.DialCallStatus] ?? 'fallito',
+      contesto: { motivo: String(req.query.motivo ?? '') },
     })));
 
     r.post(PERCORSI.silenzio, verificaTwilio, gestisci((req) => ({
