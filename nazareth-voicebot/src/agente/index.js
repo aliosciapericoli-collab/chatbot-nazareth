@@ -47,6 +47,21 @@ function normalizzaDate(input, oggi) {
   return { ...input, arrivo, ...(partenza ? { partenza } : {}) };
 }
 
+/**
+ * Firma del webhook ElevenLabs, header "t=<secondi>,v0=<hex>": HMAC-SHA256 del segreto su
+ * "<t>.<corpo>", valida fino a 30 minuti (stesso controllo di webhooks.constructEvent dell'SDK).
+ */
+function firmaValida(intestazione, corpo, segreto, adessoMs = Date.now()) {
+  if (!intestazione || !segreto) return false;
+  const parti = String(intestazione).split(',');
+  const t = parti.find((p) => p.startsWith('t='))?.slice(2);
+  const v0 = parti.find((p) => p.startsWith('v0='));
+  if (!t || !v0 || !/^\d+$/.test(t)) return false;
+  if (Number(t) * 1000 < adessoMs - 30 * 60 * 1000) return false;
+  const atteso = `v0=${crypto.createHmac('sha256', segreto).update(`${t}.${corpo}`).digest('hex')}`;
+  return uguali(v0, atteso);
+}
+
 /** Limite semplice in memoria: al massimo `max` richieste per chiave ogni `finestraMs`. */
 function creaLimite({ max, finestraMs, now = () => Date.now() }) {
   const storico = new Map();
@@ -77,6 +92,9 @@ function testo(valore, max) {
  * @param {() => boolean} opzioni.richiamataDisponibile
  * @param {() => boolean} opzioni.isReceptionChiusa
  * @param {(chiamataId: string, evento: string, dettagli?: object) => void} [opzioni.log]
+ * @param {string} [opzioni.segretoWebhook] ELEVENLABS_WEBHOOK_SECRET: firma del webhook di fine chiamata
+ * @param {(chiamataId: string, ruolo: 'cliente'|'assistente', testo: string, extra?: { numero?: string }) => void} [opzioni.trascrivi]
+ *   archivio delle conversazioni (lo stesso del bot interno)
  */
 function creaRouterAgente({
   token,
@@ -86,6 +104,8 @@ function creaRouterAgente({
   isReceptionChiusa,
   log = () => {},
   now = () => Date.now(),
+  segretoWebhook = null,
+  trascrivi = () => {},
 }) {
   const router = express.Router();
   const limiteDisponibilita = creaLimite({ max: 60, finestraMs: 60 * 60 * 1000, now });
@@ -93,6 +113,60 @@ function creaRouterAgente({
   const limitePerNumero = creaLimite({ max: 3, finestraMs: 24 * 60 * 60 * 1000, now });
 
   const idChiamata = (body) => `el-${testo(body?.conversation_id, 80) ?? 'senza-id'}`;
+
+  // Fine chiamata (webhook post_call_transcription di ElevenLabs): la conversazione entra
+  // nell'archivio come quelle del bot interno, quindi anche nel report del mattino.
+  // Registrato prima del parser JSON: la firma si verifica sul corpo così come è arrivato.
+  // Protetto dalla firma HMAC (stesso schema dell'SDK ElevenLabs), non da AGENTE_TOKEN.
+  const giaArchiviate = new Set();
+  router.post('/agente/fine', express.raw({ type: '*/*', limit: '2mb' }), (req, res) => {
+    if (!segretoWebhook) return res.status(503).json({ errore: 'webhook non configurato' });
+    const grezzo = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    if (!firmaValida(req.get('elevenlabs-signature'), grezzo, segretoWebhook, now())) {
+      return res.status(401).json({ errore: 'firma non valida' });
+    }
+    let evento;
+    try {
+      evento = JSON.parse(grezzo);
+    } catch {
+      return res.status(400).json({ errore: 'corpo non valido' });
+    }
+    if (evento?.type !== 'post_call_transcription') return res.json({ ricevuto: true, ignorato: true });
+
+    const dati = evento.data ?? {};
+    const conversazione = testo(dati.conversation_id, 80);
+    // ElevenLabs riprova gli invii: una conversazione si archivia una volta sola.
+    if (!conversazione || giaArchiviate.has(conversazione)) return res.json({ ricevuto: true });
+    giaArchiviate.add(conversazione);
+    if (giaArchiviate.size > 2000) giaArchiviate.delete(giaArchiviate.values().next().value);
+
+    // Il bot passa all'agente il CallSid di Twilio nell'header SIP X-Chiamata, che ElevenLabs
+    // rende come sip_chiamata: la conversazione si aggancia alla stessa chiamata dell'archivio.
+    const variabili = dati.conversation_initiation_client_data?.dynamic_variables ?? {};
+    const sid = typeof variabili.sip_chiamata === 'string' && /^CA[0-9a-f]{32}$/i.test(variabili.sip_chiamata)
+      ? variabili.sip_chiamata
+      : null;
+    const chiamataId = sid ?? `el-${conversazione}`;
+    if (!sid) {
+      // Chiamata arrivata all'agente senza passare dal bot (per esempio una prova dal browser).
+      log(chiamataId, 'assistente', { motivo: variabili.reception === 'chiusa' ? 'chiusa' : 'occupata' });
+    }
+    const numero = testo(dati.metadata?.phone_call?.external_number, 30);
+    let primoCliente = true;
+    for (const turno of Array.isArray(dati.transcript) ? dati.transcript : []) {
+      const detto = testo(turno?.message, 4000);
+      if (!detto) continue;
+      if (turno.role === 'user') {
+        trascrivi(chiamataId, 'cliente', detto, primoCliente && numero ? { numero } : {});
+        primoCliente = false;
+      } else {
+        trascrivi(chiamataId, 'assistente', detto);
+      }
+    }
+    if (!sid) log(chiamataId, 'chiusura', { causa: 'agente_esterno' });
+    log(chiamataId, 'agente_archiviato', { turni: Array.isArray(dati.transcript) ? dati.transcript.length : 0, collegata: Boolean(sid) });
+    return res.json({ ricevuto: true });
+  });
 
   router.use('/agente', express.json({ limit: '16kb' }), (req, res, next) => {
     if (token && !uguali(req.get('x-agente-token'), token)) {
@@ -179,4 +253,4 @@ function creaRouterAgente({
   return router;
 }
 
-module.exports = { creaRouterAgente, annoProssimo, normalizzaDate, creaLimite };
+module.exports = { creaRouterAgente, annoProssimo, normalizzaDate, creaLimite, firmaValida };

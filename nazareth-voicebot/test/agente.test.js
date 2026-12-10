@@ -137,3 +137,102 @@ describe('agente: benvenuto a inizio chiamata', () => {
     }
   });
 });
+
+describe('agente: archivio a fine chiamata (webhook firmato)', () => {
+  const crypto = require('node:crypto');
+  const { firmaValida } = require('../src/agente');
+  const SEGRETO = 'wsec_segreto_di_prova';
+  const ADESSO = Date.parse('2026-12-10T10:30:00Z');
+  const firma = (corpo, t = Math.floor(ADESSO / 1000), segreto = SEGRETO) =>
+    `t=${t},v0=${crypto.createHmac('sha256', segreto).update(`${t}.${corpo}`).digest('hex')}`;
+
+  async function postGrezzo(server, corpo, intestazioni = {}) {
+    const r = await fetch(`http://localhost:${server.address().port}/agente/fine`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...intestazioni },
+      body: corpo,
+    });
+    return { status: r.status, body: await r.json() };
+  }
+
+  const evento = (extra = {}) => JSON.stringify({
+    type: 'post_call_transcription',
+    event_timestamp: Math.floor(ADESSO / 1000),
+    data: {
+      agent_id: 'agent_x',
+      conversation_id: 'conv_123',
+      transcript: [
+        { role: 'agent', message: 'Nazareth Residence, mi dica.' },
+        { role: 'user', message: 'Una matrimoniale dal 28 al 29 gennaio.' },
+        { role: 'agent', message: null, tool_calls: [{ tool_name: 'verifica_disponibilita' }] },
+        { role: 'agent', message: 'La matrimoniale è 79 euro.' },
+        { role: 'user', message: 'Grazie, arrivederci.' },
+      ],
+      metadata: { phone_call: { external_number: '+393331234567' } },
+      conversation_initiation_client_data: { dynamic_variables: { sip_chiamata: 'CA0123456789abcdef0123456789abcdef', reception: 'chiusa' } },
+      ...extra,
+    },
+  });
+
+  test('la firma segue lo schema dell\'SDK ElevenLabs', () => {
+    assert.equal(firmaValida(firma('ciao'), 'ciao', SEGRETO, ADESSO), true);
+    assert.equal(firmaValida(firma('ciao'), 'ciao!', SEGRETO, ADESSO), false);
+    assert.equal(firmaValida(firma('ciao', undefined, 'altro'), 'ciao', SEGRETO, ADESSO), false);
+    assert.equal(firmaValida(firma('ciao', Math.floor(ADESSO / 1000) - 31 * 60), 'ciao', SEGRETO, ADESSO), false);
+    assert.equal(firmaValida('v0=abc', 'ciao', SEGRETO, ADESSO), false);
+    assert.equal(firmaValida(undefined, 'ciao', SEGRETO, ADESSO), false);
+  });
+
+  test('conversazione archiviata sulla stessa chiamata Twilio, una volta sola', async () => {
+    const battute = [];
+    const eventi = [];
+    const s = await avvia(base({
+      now: () => ADESSO,
+      segretoWebhook: SEGRETO,
+      trascrivi: (...args) => battute.push(args),
+      log: (...args) => eventi.push(args),
+    }));
+    try {
+      const corpo = evento();
+      const r = await postGrezzo(s, corpo, { 'elevenlabs-signature': firma(corpo) });
+      assert.equal(r.status, 200);
+      const sid = 'CA0123456789abcdef0123456789abcdef';
+      assert.deepEqual(battute, [
+        [sid, 'assistente', 'Nazareth Residence, mi dica.'],
+        [sid, 'cliente', 'Una matrimoniale dal 28 al 29 gennaio.', { numero: '+393331234567' }],
+        [sid, 'assistente', 'La matrimoniale è 79 euro.'],
+        [sid, 'cliente', 'Grazie, arrivederci.', {}],
+      ]);
+      // Con la chiamata Twilio già in archivio non si crea una chiusura doppia.
+      assert.ok(!eventi.some(([, nome]) => nome === 'chiusura'));
+      // Il nuovo invio della stessa conversazione non duplica le battute.
+      await postGrezzo(s, corpo, { 'elevenlabs-signature': firma(corpo) });
+      assert.equal(battute.length, 4);
+    } finally {
+      s.close();
+    }
+  });
+
+  test('senza collegamento a Twilio la conversazione ha un suo id; firma errata, segreto assente ed eventi diversi', async () => {
+    const battute = [];
+    const eventi = [];
+    const s = await avvia(base({ now: () => ADESSO, segretoWebhook: SEGRETO, trascrivi: (...a) => battute.push(a), log: (...a) => eventi.push(a) }));
+    const spento = await avvia(base({ now: () => ADESSO }));
+    try {
+      const corpo = evento({ conversation_id: 'conv_web', conversation_initiation_client_data: { dynamic_variables: {} } });
+      assert.equal((await postGrezzo(s, corpo, { 'elevenlabs-signature': firma(corpo) })).status, 200);
+      assert.equal(battute[0][0], 'el-conv_web');
+      assert.ok(eventi.some(([id, nome, d]) => id === 'el-conv_web' && nome === 'chiusura' && d.causa === 'agente_esterno'));
+
+      assert.equal((await postGrezzo(s, corpo, { 'elevenlabs-signature': firma(corpo, undefined, 'sbagliato') })).status, 401);
+      assert.equal((await postGrezzo(s, corpo)).status, 401);
+      assert.equal((await postGrezzo(spento, corpo, { 'elevenlabs-signature': firma(corpo) })).status, 503);
+
+      const audio = JSON.stringify({ type: 'post_call_audio', data: { conversation_id: 'conv_a' } });
+      assert.deepEqual((await postGrezzo(s, audio, { 'elevenlabs-signature': firma(audio) })).body, { ricevuto: true, ignorato: true });
+    } finally {
+      s.close();
+      spento.close();
+    }
+  });
+});

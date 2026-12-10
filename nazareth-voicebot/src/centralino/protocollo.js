@@ -49,7 +49,7 @@
  * @typedef {{ tipo: 'inoltra', numero: string, squilloSec: number }} AzioneInoltra
  * @typedef {{ tipo: 'riaggancia' }} AzioneRiaggancia
  * @typedef {{ tipo: 'prosegui', contesto: { motivo: string } }} AzioneProsegui
- * @typedef {{ tipo: 'collega', uri: string, contesto: { motivo: string } }} AzioneCollega
+ * @typedef {{ tipo: 'collega', uri: string, contesto: { motivo: string }, rif?: string }} AzioneCollega
  * @typedef {AzioneParla | AzioneAscolta | AzioneInoltra | AzioneRiaggancia | AzioneProsegui | AzioneCollega} Azione
  */
 
@@ -63,7 +63,8 @@ const azioni = {
   inoltra: (numero, squilloSec) => ({ tipo: 'inoltra', numero, squilloSec }),
   riaggancia: () => ({ tipo: 'riaggancia' }),
   prosegui: (contesto) => ({ tipo: 'prosegui', contesto }),
-  collega: (uri, contesto) => ({ tipo: 'collega', uri, contesto }),
+  // rif: id della chiamata, che l'adattatore passa all'agente per collegare la sua conversazione.
+  collega: (uri, contesto, rif) => ({ tipo: 'collega', uri, contesto, ...(rif ? { rif } : {}) }),
 };
 
 // Controlla che la lista rispetti il protocollo: usata nei test e dagli adattatori.

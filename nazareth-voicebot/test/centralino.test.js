@@ -216,13 +216,13 @@ describe('agente vocale esterno (ElevenLabs)', () => {
   test('di notte e con la reception già provata a monte la chiamata passa all\'agente', async () => {
     const notte = creaConAgente({ chiusa: true });
     assert.deepEqual(await notte.gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'E1' }), [
-      { tipo: 'collega', uri: URI, contesto: { motivo: 'chiusa' } },
+      { tipo: 'collega', uri: URI, contesto: { motivo: 'chiusa' }, rif: 'E1' },
     ]);
     assert.ok(notte.log.some(([id, evento, d]) => id === 'E1' && evento === 'agente_esterno' && d.motivo === 'chiusa'));
 
     const giorno = creaConAgente({ chiusa: false, inoltroReception: false });
     assert.deepEqual(await giorno.gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'E2' }), [
-      { tipo: 'collega', uri: URI, contesto: { motivo: 'occupata' } },
+      { tipo: 'collega', uri: URI, contesto: { motivo: 'occupata' }, rif: 'E2' },
     ]);
   });
 
@@ -230,7 +230,7 @@ describe('agente vocale esterno (ElevenLabs)', () => {
     const { gestisci } = creaConAgente({ chiusa: false, inoltroReception: true });
     assert.equal((await gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'E3' }))[0].tipo, 'inoltra');
     assert.deepEqual(await gestisci({ tipo: 'esito_inoltro', chiamataId: 'E3', esito: 'nessuna_risposta' }), [
-      { tipo: 'collega', uri: URI, contesto: { motivo: 'occupata' } },
+      { tipo: 'collega', uri: URI, contesto: { motivo: 'occupata' }, rif: 'E3' },
     ]);
   });
 
@@ -264,5 +264,11 @@ describe('agente vocale esterno (ElevenLabs)', () => {
         '<Dial action="/agente-esterno-status?motivo=occupata" method="POST" timeout="15" answerOnBridge="true">' +
         `<Sip>${URI}</Sip></Dial></Response>`
     );
+    // Con l'id della chiamata: header SIP X-Chiamata dopo i parametri dell'indirizzo.
+    const sid = 'CA0123456789abcdef0123456789abcdef';
+    assert.match(renderizza([{ tipo: 'collega', uri: URI, contesto: { motivo: 'chiusa' }, rif: sid }]),
+      new RegExp(`<Sip>sip:\\+3907611564612@sip\\.rtc\\.elevenlabs\\.io;transport=tcp\\?x-chiamata=${sid}</Sip>`));
+    // Un id con caratteri strani non entra nell'indirizzo.
+    assert.match(renderizza([{ tipo: 'collega', uri: URI, contesto: { motivo: 'chiusa' }, rif: 'a&b=c' }]), new RegExp(`<Sip>[^<]*transport=tcp</Sip>`));
   });
 });

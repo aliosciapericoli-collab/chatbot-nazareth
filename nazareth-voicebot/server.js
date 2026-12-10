@@ -232,6 +232,9 @@ function createApp({
       richiamataDisponibile: notificatore.disponibile,
       isReceptionChiusa,
       log,
+      // Conversazioni dell'agente nell'archivio (webhook di fine chiamata firmato).
+      segretoWebhook: process.env.ELEVENLABS_WEBHOOK_SECRET || null,
+      trascrivi: archivio.trascrivi,
     }));
   }
 

@@ -427,6 +427,7 @@ npm run simula  # chiamata simulata da terminale con Claude vero
 | `RELAY_TRANSCRIPTION_PROVIDER` / `RELAY_SPEECH_MODEL` | Streaming: trascrizione (default Google) |
 | `RELAY_TTS_PROVIDER` / `RELAY_VOICE` | Voce in streaming, se diversa da quella ricavata da `TTS_VOICE` |
 | `ELEVENLABS_SIP_URI`        | Indirizzo SIP dell'agente ElevenLabs (es. `sip:+3907611564612@sip.rtc.elevenlabs.io;transport=tcp`): le chiamate che prendeva l'assistente interno passano all'agente; se l'agente non risponde entro 15 secondi risponde l'assistente interno. Vuota = spento |
+| `ELEVENLABS_WEBHOOK_SECRET` | Segreto HMAC del webhook di fine chiamata ElevenLabs (URL `/agente/fine`): le conversazioni dell'agente entrano nell'archivio e nel report del mattino, agganciate alla chiamata Twilio tramite l'header SIP `X-Chiamata`. Vuoto = webhook rifiutato |
 | `DEMO_PHONE_NUMBER`         | Numero Twilio della linea demo pubblica (vuoto = nessuna demo)  |
 | `DEMO_MAX_TURNS`            | Domande massime per chiamata sulla linea demo (default 8)       |
 | `ARCHIVIO_GIORNI`           | Giorni di conservazione dell'archivio (default 90)              |

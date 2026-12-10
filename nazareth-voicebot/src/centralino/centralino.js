@@ -134,7 +134,7 @@ function creaCentralino({
   function accogli(chiamataId, motivo) {
     if (agenteEsterno) {
       log(chiamataId, 'agente_esterno', { motivo });
-      return [azioni.collega(agenteEsterno, { motivo })];
+      return [azioni.collega(agenteEsterno, { motivo }, chiamataId)];
     }
     return accogliInterno(motivo);
   }

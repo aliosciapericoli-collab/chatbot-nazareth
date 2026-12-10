@@ -109,7 +109,10 @@ function creaProviderTwilio({ voce, validaFirma = true, publicBaseUrl, authToken
             timeout: ATTESA_AGENTE_SEC,
             answerOnBridge: true,
           });
-          dial.sip(azione.uri);
+          // L'id della chiamata viaggia nell'header SIP X-Chiamata: ElevenLabs lo rende come
+          // variabile sip_chiamata e lo rimanda a fine chiamata, per l'archivio.
+          const rif = /^[A-Za-z0-9]{1,64}$/.test(azione.rif ?? '') ? azione.rif : null;
+          dial.sip(rif ? `${azione.uri}${azione.uri.includes('?') ? '&' : '?'}x-chiamata=${rif}` : azione.uri);
           break;
         }
         case 'prosegui':
