@@ -101,3 +101,39 @@ describe('agente: endpoint', () => {
     }
   });
 });
+
+describe('agente: benvenuto a inizio chiamata', () => {
+  const { INTRO } = require('../src/centralino/messaggi');
+
+  test('di notte il benvenuto breve, di giorno reception occupata con o senza richiamata', async () => {
+    const notte = await avvia(base({ token: null, isReceptionChiusa: () => true }));
+    const giorno = await avvia(base({ token: null, isReceptionChiusa: () => false }));
+    const senzaEmail = await avvia(base({ token: null, isReceptionChiusa: () => false, richiamataDisponibile: () => false }));
+    try {
+      const n = await post(notte, '/agente/inizio', { caller_id: '+393331234567', call_sid: 'X1' });
+      assert.equal(n.status, 200);
+      assert.equal(n.body.type, 'conversation_initiation_client_data');
+      assert.equal(n.body.conversation_config_override.agent.first_message, INTRO.chiusa);
+      assert.equal(n.body.dynamic_variables.reception, 'chiusa');
+      const g = await post(giorno, '/agente/inizio', {});
+      assert.equal(g.body.conversation_config_override.agent.first_message, INTRO.occupata);
+      assert.equal(g.body.dynamic_variables.richiamata_disponibile, 'si');
+      const s = await post(senzaEmail, '/agente/inizio', {});
+      assert.equal(s.body.conversation_config_override.agent.first_message, INTRO.occupataSenzaRichiamata);
+    } finally {
+      notte.close();
+      giorno.close();
+      senzaEmail.close();
+    }
+  });
+
+  test('con AGENTE_TOKEN impostato serve il token anche qui', async () => {
+    const s = await avvia(base());
+    try {
+      assert.equal((await post(s, '/agente/inizio', {})).status, 401);
+      assert.equal((await post(s, '/agente/inizio', {}, { 'x-agente-token': 'segreto-di-prova' })).status, 200);
+    } finally {
+      s.close();
+    }
+  });
+});

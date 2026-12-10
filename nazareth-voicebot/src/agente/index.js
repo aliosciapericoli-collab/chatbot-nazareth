@@ -9,6 +9,7 @@
 const crypto = require('node:crypto');
 const express = require('express');
 const { formatInTimeZone } = require('date-fns-tz');
+const { INTRO } = require('../centralino/messaggi');
 
 const TIMEZONE = process.env.TIMEZONE || 'Europe/Rome';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -155,6 +156,24 @@ function creaRouterAgente({
     return res.json(inviata
       ? { esito: 'registrata', tempi, istruzione: `Di' al chiamante che hai lasciato il messaggio e che la reception lo richiama ${tempi}.` }
       : { esito: 'non_registrata', istruzione: 'Il messaggio non è partito: scusati e rimanda a WhatsApp o all\'email.' });
+  });
+
+  // Inizio di ogni chiamata (webhook "conversation initiation" di ElevenLabs): stesso benvenuto
+  // del bot interno. Di notte quello breve; di giorno dice che la reception è occupata e offre
+  // la richiamata se l'email alla reception funziona (scelta dell'8/12/2026).
+  router.post('/agente/inizio', (req, res) => {
+    const chiusa = isReceptionChiusa();
+    const richiamata = Boolean(richiamataDisponibile());
+    const benvenuto = chiusa ? INTRO.chiusa : richiamata ? INTRO.occupata : INTRO.occupataSenzaRichiamata;
+    log(`el-${testo(req.body?.call_sid, 80) ?? 'senza-id'}`, 'agente_inizio', { reception: chiusa ? 'chiusa' : 'occupata' });
+    return res.json({
+      type: 'conversation_initiation_client_data',
+      dynamic_variables: {
+        reception: chiusa ? 'chiusa' : 'occupata',
+        richiamata_disponibile: richiamata ? 'si' : 'no',
+      },
+      conversation_config_override: { agent: { first_message: benvenuto } },
+    });
   });
 
   return router;
