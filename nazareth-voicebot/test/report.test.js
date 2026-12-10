@@ -57,6 +57,8 @@ describe('report giornaliero', () => {
     assert.match(prompt, /chatbot-nazareth, cartella nazareth-voicebot, branch ramo-prova/);
     assert.equal(prompt.match(/C'è una piscina\?/g).length, 1);
     assert.equal(prompt.match(/\[DA COMPILARE\]/g).length - 1, 2); // una citazione nelle istruzioni
+    // La conoscenza va aggiunta anche all'agente ElevenLabs, che risponde al telefono.
+    assert.match(prompt, /agent_1401m8kae7a8ep7rbxmamjcas0cb/);
     assert.match(prompt, /npm test/);
     assert.equal(componiPromptClaudeCode({ mancanti: [] }), null);
   });
@@ -70,7 +72,7 @@ describe('report giornaliero', () => {
     assert.match(text, /Preventivi dati al telefono: 2 \(prezzo minimo medio 150 euro\)/);
     assert.match(text, /09:15 – C'è una piscina\?/);
     assert.match(text, /ANALISI DELLE RICHIESTE \(Claude\)\nMolte domande sui prezzi\./);
-    assert.match(text, /PROMPT PRONTO PER CLAUDE CODE/);
+    assert.match(text, /PROMPT PRONTO PER CLAUDE\n/);
     assert.doesNotMatch(text, /archivio delle conversazioni è spento/);
   });
 

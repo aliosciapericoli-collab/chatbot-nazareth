@@ -236,3 +236,58 @@ describe('agente: archivio a fine chiamata (webhook firmato)', () => {
     }
   });
 });
+
+describe('agente: domande senza risposta segnalate a fine chiamata', () => {
+  const crypto = require('node:crypto');
+  const { domandeSenzaRisposta } = require('../src/agente');
+  const SEGRETO = 'wsec_prova_mancanti';
+  const ADESSO = Date.parse('2026-12-10T10:50:00Z');
+  const firma = (corpo) => {
+    const t = Math.floor(ADESSO / 1000);
+    return `t=${t},v0=${crypto.createHmac('sha256', SEGRETO).update(`${t}.${corpo}`).digest('hex')}`;
+  };
+  const analisi = (valore) => ({ data_collection_results: { domande_senza_risposta: { data_collection_id: 'domande_senza_risposta', value: valore } } });
+
+  test('separa, ripulisce e limita le domande', () => {
+    assert.deepEqual(domandeSenzaRisposta(analisi('C\'è la navetta dalla stazione? | Si può pagare con Satispay?')),
+      ['C\'è la navetta dalla stazione?', 'Si può pagare con Satispay?']);
+    assert.deepEqual(domandeSenzaRisposta(analisi('')), []);
+    assert.deepEqual(domandeSenzaRisposta(analisi('Nessuna')), []);
+    assert.deepEqual(domandeSenzaRisposta(analisi('N/A')), []);
+    assert.deepEqual(domandeSenzaRisposta(analisi('A | A domanda doppia? | A domanda doppia?')), ['A domanda doppia?']);
+    assert.equal(domandeSenzaRisposta(analisi(Array.from({ length: 9 }, (_, i) => `Domanda numero ${i}?`).join(' | '))).length, 5);
+    assert.deepEqual(domandeSenzaRisposta(undefined), []);
+    assert.deepEqual(domandeSenzaRisposta({ data_collection_results: { domande_senza_risposta: { value: null } } }), []);
+  });
+
+  test('ogni domanda senza risposta parte come segnalazione, sulla chiamata giusta', async () => {
+    const segnalate = [];
+    const s = await avvia(base({
+      now: () => ADESSO,
+      segretoWebhook: SEGRETO,
+      segnalaMancante: async (d) => { segnalate.push(d); return true; },
+    }));
+    try {
+      const corpo = JSON.stringify({
+        type: 'post_call_transcription',
+        data: {
+          conversation_id: 'conv_m1',
+          transcript: [{ role: 'user', message: 'C\'è la navetta?' }, { role: 'agent', message: 'Non ho questa informazione.' }],
+          conversation_initiation_client_data: { dynamic_variables: { sip_chiamata: 'CA0123456789abcdef0123456789abcdef' } },
+          analysis: analisi('C\'è la navetta dalla stazione? | Avete la culla per neonati?'),
+        },
+      });
+      const r = await fetch(`http://localhost:${s.address().port}/agente/fine`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'elevenlabs-signature': firma(corpo) }, body: corpo,
+      });
+      assert.deepEqual(await r.json(), { ricevuto: true, mancanti: 2 });
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(segnalate.map((d) => [d.chiamataId, d.domanda]), [
+        ['CA0123456789abcdef0123456789abcdef', 'C\'è la navetta dalla stazione?'],
+        ['CA0123456789abcdef0123456789abcdef', 'Avete la culla per neonati?'],
+      ]);
+    } finally {
+      s.close();
+    }
+  });
+});

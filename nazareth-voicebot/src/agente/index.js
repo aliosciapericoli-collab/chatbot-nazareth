@@ -62,6 +62,22 @@ function firmaValida(intestazione, corpo, segreto, adessoMs = Date.now()) {
   return uguali(v0, atteso);
 }
 
+/**
+ * Domande senza risposta dall'analisi di fine chiamata di ElevenLabs: campo
+ * domande_senza_risposta, più domande separate da "|". Al massimo 5 per chiamata.
+ */
+const NESSUNA = /^(nessun[ao]?|niente|n\/?a|none|-|—)\.?$/i;
+function domandeSenzaRisposta(analisi) {
+  const valore = analisi?.data_collection_results?.domande_senza_risposta?.value;
+  if (typeof valore !== 'string') return [];
+  return [...new Set(valore
+    .split(/\s*\|\s*|\n+/)
+    .map((d) => d.replace(/\s+/g, ' ').trim())
+    .filter((d) => d.length >= 4 && !NESSUNA.test(d))
+    .map((d) => d.slice(0, 200)))]
+    .slice(0, 5);
+}
+
 /** Limite semplice in memoria: al massimo `max` richieste per chiave ogni `finestraMs`. */
 function creaLimite({ max, finestraMs, now = () => Date.now() }) {
   const storico = new Map();
@@ -106,6 +122,8 @@ function creaRouterAgente({
   now = () => Date.now(),
   segretoWebhook = null,
   trascrivi = () => {},
+  // Domanda a cui l'agente non ha saputo rispondere: email a chi gestisce il bot. Non deve lanciare.
+  segnalaMancante = () => {},
 }) {
   const router = express.Router();
   const limiteDisponibilita = creaLimite({ max: 60, finestraMs: 60 * 60 * 1000, now });
@@ -165,7 +183,17 @@ function creaRouterAgente({
     }
     if (!sid) log(chiamataId, 'chiusura', { causa: 'agente_esterno' });
     log(chiamataId, 'agente_archiviato', { turni: Array.isArray(dati.transcript) ? dati.transcript.length : 0, collegata: Boolean(sid) });
-    return res.json({ ricevuto: true });
+
+    // Domande senza risposta, estratte da ElevenLabs a fine chiamata (campo
+    // domande_senza_risposta): stessa segnalazione del bot interno (email, archivio, report).
+    const domande = domandeSenzaRisposta(dati.analysis);
+    for (const domanda of domande) {
+      log(chiamataId, 'informazione_mancante');
+      Promise.resolve()
+        .then(() => segnalaMancante({ chiamataId, domanda, ts: now() }))
+        .catch((error) => log(chiamataId, 'informazione_mancante_errore', { tipo: error?.name }));
+    }
+    return res.json({ ricevuto: true, mancanti: domande.length });
   });
 
   router.use('/agente', express.json({ limit: '16kb' }), (req, res, next) => {
@@ -253,4 +281,4 @@ function creaRouterAgente({
   return router;
 }
 
-module.exports = { creaRouterAgente, annoProssimo, normalizzaDate, creaLimite, firmaValida };
+module.exports = { creaRouterAgente, annoProssimo, normalizzaDate, creaLimite, firmaValida, domandeSenzaRisposta };

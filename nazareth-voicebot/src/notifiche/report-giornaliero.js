@@ -14,6 +14,8 @@ const FINESTRA_SENZA_ARCHIVIO_ORE = 2;
 const OGGETTO = 'Vocalba – report del';
 const REPO = 'aliosciapericoli-collab/chatbot-nazareth';
 const BRANCH_PREDEFINITO = 'claude/charming-shannon-7pom25';
+// Agente vocale che risponde al telefono dal 10/12/2026: la sua conoscenza è nel prompt su ElevenLabs.
+const AGENTE_ELEVENLABS = { nome: 'Nazareth Residence – Receptionist', id: 'agent_1401m8kae7a8ep7rbxmamjcas0cb' };
 
 // Stesse etichette della dashboard.
 const ESITI = {
@@ -114,6 +116,9 @@ function componiPromptClaudeCode({ mancanti, branch = BRANCH_PREDEFINITO }) {
     '',
     '3. Esegui npm test. Se passa, fai commit e push sullo stesso branch: Render ripubblica da solo.',
     '4. Controlla su Render (servizio nazareth-voicebot) che il deploy sia Live e dimmi il commit.',
+    `5. Aggiungi le stesse risposte al prompt dell'agente vocale ElevenLabs "${AGENTE_ELEVENLABS.nome}"`,
+    `   (${AGENTE_ELEVENLABS.id}), sezione "# Cosa sai", nello stesso stile: è lui che risponde al telefono,`,
+    '   il bot di questo repo resta di riserva. Serve il connettore ElevenLabs: se non ce l\'hai, dimmelo alla fine.',
   ].join('\n');
 }
 
@@ -152,8 +157,8 @@ function componiReport({ periodo, dati, stat, analisi, cliente, branch }) {
   const prompt = componiPromptClaudeCode({ mancanti: dati.mancanti, branch });
   if (prompt) {
     righe.push(
-      'PROMPT PRONTO PER CLAUDE CODE',
-      'Compila le risposte al posto di [DA COMPILARE], poi incolla tutto in Claude Code.',
+      'PROMPT PRONTO PER CLAUDE',
+      'Compila le risposte al posto di [DA COMPILARE], poi incolla tutto in Claude (con i connettori GitHub ed ElevenLabs).',
       '-----8<-----',
       prompt,
       '-----8<-----',
