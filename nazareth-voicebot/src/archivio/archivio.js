@@ -95,6 +95,7 @@ function archivioSpento() {
     giorni: 0,
     evento: nulla,
     trascrivi: nulla,
+    unisci: nulla,
     email: nulla,
     mancante: nulla,
     mancanti: vuoto,
@@ -195,6 +196,43 @@ function creaArchivio({ databaseUrl, pool, giorni = GIORNI_PREDEFINITI, log = ()
       if (numero) await aggiorna(chiamataId, 'numero = COALESCE(vocalba_chiamate.numero, $2)', [numero]);
       else await db.query(ASSICURA, [chiamataId]);
       await db.query('INSERT INTO vocalba_messaggi (call_sid, ruolo, testo) VALUES ($1, $2, $3)', [chiamataId, ruolo, testoLimitato(testo)]);
+    });
+  }
+
+  /**
+   * Sposta tutto quello che è archiviato sotto `da` nella chiamata `a` e cancella `da`.
+   * Serve all'agente ElevenLabs: gli strumenti (prezzi, richiamata) arrivano durante la
+   * chiamata con l'id della conversazione, la trascrizione a fine chiamata con il CallSid.
+   */
+  function unisci(da, a) {
+    if (!da || !a || da === a) return;
+    accoda(a, 'unione', async () => {
+      // Prima finiscono le scritture ancora in coda sulla riga da spostare.
+      await (code.get(da) ?? Promise.resolve()).catch(() => {});
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(ASSICURA, [a]);
+        for (const tabella of ['vocalba_messaggi', 'vocalba_email', 'vocalba_mancanti']) {
+          await client.query(`UPDATE ${tabella} SET call_sid = $2 WHERE call_sid = $1`, [da, a]);
+        }
+        await client.query(
+          `UPDATE vocalba_chiamate AS c SET
+             richiamata = COALESCE(c.richiamata, d.richiamata),
+             preventivo = COALESCE(c.preventivo, d.preventivo),
+             argomenti = ARRAY(SELECT DISTINCT unnest(c.argomenti || d.argomenti)),
+             aggiornata = now()
+           FROM vocalba_chiamate AS d WHERE c.call_sid = $2 AND d.call_sid = $1`,
+          [da, a]
+        );
+        await client.query('DELETE FROM vocalba_chiamate WHERE call_sid = $1', [da]);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     });
   }
 
@@ -403,6 +441,7 @@ function creaArchivio({ databaseUrl, pool, giorni = GIORNI_PREDEFINITI, log = ()
     giorni,
     evento,
     trascrivi,
+    unisci,
     email,
     mancante,
     mancanti,

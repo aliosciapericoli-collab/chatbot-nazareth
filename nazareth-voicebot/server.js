@@ -235,6 +235,7 @@ function createApp({
       // Conversazioni dell'agente nell'archivio (webhook di fine chiamata firmato).
       segretoWebhook: process.env.ELEVENLABS_WEBHOOK_SECRET || null,
       trascrivi: archivio.trascrivi,
+      unisci: archivio.unisci,
       // Domande senza risposta dell'agente: email, archivio e report come per il bot interno.
       segnalaMancante: segnalatoreMancanti.segnala,
     }));

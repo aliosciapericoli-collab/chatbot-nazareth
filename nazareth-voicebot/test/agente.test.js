@@ -186,10 +186,12 @@ describe('agente: archivio a fine chiamata (webhook firmato)', () => {
   test('conversazione archiviata sulla stessa chiamata Twilio, una volta sola', async () => {
     const battute = [];
     const eventi = [];
+    const unioni = [];
     const s = await avvia(base({
       now: () => ADESSO,
       segretoWebhook: SEGRETO,
       trascrivi: (...args) => battute.push(args),
+      unisci: (...args) => unioni.push(args),
       log: (...args) => eventi.push(args),
     }));
     try {
@@ -203,6 +205,9 @@ describe('agente: archivio a fine chiamata (webhook firmato)', () => {
         [sid, 'assistente', 'La matrimoniale è 79 euro.'],
         [sid, 'cliente', 'Grazie, arrivederci.', {}],
       ]);
+      // Prezzi e richiamata, archiviati durante la chiamata con l'id della conversazione,
+      // passano alla stessa chiamata della trascrizione.
+      assert.deepEqual(unioni, [['el-conv_123', sid]]);
       // Con la chiamata Twilio già in archivio non si crea una chiusura doppia.
       assert.ok(!eventi.some(([, nome]) => nome === 'chiusura'));
       // Il nuovo invio della stessa conversazione non duplica le battute.

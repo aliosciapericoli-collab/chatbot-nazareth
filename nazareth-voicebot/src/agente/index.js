@@ -122,6 +122,8 @@ function creaRouterAgente({
   now = () => Date.now(),
   segretoWebhook = null,
   trascrivi = () => {},
+  // Sposta in archivio quello che gli strumenti hanno scritto sotto el-<conversazione>.
+  unisci = () => {},
   // Domanda a cui l'agente non ha saputo rispondere: email a chi gestisce il bot. Non deve lanciare.
   segnalaMancante = () => {},
 }) {
@@ -182,6 +184,9 @@ function creaRouterAgente({
       }
     }
     if (!sid) log(chiamataId, 'chiusura', { causa: 'agente_esterno' });
+    // Prezzi e richiamata, chiesti durante la chiamata, sono archiviati con l'id della
+    // conversazione: finiscono nella stessa chiamata della trascrizione.
+    if (sid) unisci(`el-${conversazione}`, sid);
     log(chiamataId, 'agente_archiviato', { turni: Array.isArray(dati.transcript) ? dati.transcript.length : 0, collegata: Boolean(sid) });
 
     // Domande senza risposta, estratte da ElevenLabs a fine chiamata (campo

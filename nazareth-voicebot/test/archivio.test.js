@@ -122,6 +122,25 @@ describe('archivio: Postgres', { skip: TEST_DB ? false : 'TEST_DATABASE_URL non 
     });
   }
 
+  test('agente ElevenLabs: email e preventivo della conversazione passano alla chiamata con la trascrizione', async () => {
+    const archivio = creaArchivio({ pool, log: () => {} });
+    const sid = 'CA00000000000000000000000000000abc';
+    archivio.evento('el-conv_x', 'verifica_disponibilita', { esito: 'disponibile', prezzoMinimo: 79 });
+    archivio.evento('el-conv_x', 'richiamata_email_inviata');
+    archivio.email('el-conv_x', { destinatario: 'r@example.invalid', oggetto: 'Richiamata richiesta - Test', testo: 'x', esito: 'inviata' });
+    archivio.evento(sid, 'assistente', { motivo: 'occupata' });
+    archivio.trascrivi(sid, 'cliente', 'Una matrimoniale il 23 gennaio');
+    archivio.unisci('el-conv_x', sid);
+    await archivio.attendi();
+    assert.equal(await archivio.dettaglio('el-conv_x'), null);
+    const c = await archivio.dettaglio(sid);
+    assert.equal(c.richiamata, 'email_inviata');
+    assert.equal(Number(c.preventivo), 79);
+    assert.deepEqual(c.email.map((e) => e.oggetto), ['Richiamata richiesta - Test']);
+    assert.deepEqual(c.messaggi.map((m) => m.testo), ['Una matrimoniale il 23 gennaio']);
+    await pool.query('DELETE FROM vocalba_chiamate WHERE call_sid = $1', [sid]);
+  });
+
   test('una chiamata con richiamata: conversazione completa e copia identica dell\'email in dashboard', async () => {
     const archivio = creaArchivio({ pool, log: () => {} });
     const inviate = [];
@@ -146,7 +165,9 @@ describe('archivio: Postgres', { skip: TEST_DB ? false : 'TEST_DATABASE_URL non 
     const sid = 'CA0000000000000000000000000000arch1';
     try {
       const benvenuto = await (await postTwilio(base, '/voice', { CallSid: sid, From: '+393331234567' })).text();
-      assert.match(benvenuto, /conservata per novanta giorni/);
+      // Il periodo di conservazione non si dice a voce (scelta del 29/11/2026): sta nell'informativa.
+      assert.match(benvenuto, /La chiamata viene trascritta/);
+      assert.doesNotMatch(benvenuto, /novanta giorni/);
       await postTwilio(base, '/handle-speech', { CallSid: sid, From: '+393331234567', SpeechResult: 'Siamo un gruppo di dieci persone' });
       await postTwilio(base, '/handle-speech', { CallSid: sid, From: '+393331234567', SpeechResult: 'Mario Rossi, va bene questo numero' });
       await postTwilio(base, '/handle-speech', { CallSid: sid, From: '+393331234567', SpeechResult: 'No grazie, arrivederci' });
