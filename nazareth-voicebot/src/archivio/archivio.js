@@ -419,6 +419,37 @@ function creaArchivio({ databaseUrl, pool, giorni = GIORNI_PREDEFINITI, log = ()
    * Avvia i lavori periodici: sincronizzazione del registro telefonico e pulizia.
    * @param {{ leggiRegistro?: () => Promise<Array<object>>, ogniMs?: number }} opzioni
    */
+  /**
+   * Righe dell'agente ElevenLabs rimaste senza trascrizione (el-<conversazione>: prezzi o
+   * richiamata chiesti durante la chiamata, ma la trascrizione non le ha collegate) si
+   * uniscono alla chiamata Twilio passata all'agente in quel momento, se è una sola.
+   * Si aspettano `margineMs` perché la trascrizione di fine chiamata abbia il tempo di arrivare.
+   * @returns {Promise<number>} righe unite
+   */
+  async function riconciliaAgente({ margineMs = 15 * 60 * 1000 } = {}) {
+    await pronto();
+    const orfane = await db.query(
+      `SELECT c.call_sid, c.inizio FROM vocalba_chiamate c
+        WHERE c.call_sid LIKE 'el-%' AND c.inizio < now() - make_interval(secs => $1)
+          AND NOT EXISTS (SELECT 1 FROM vocalba_messaggi m WHERE m.call_sid = c.call_sid)`,
+      [margineMs / 1000]
+    );
+    let unite = 0;
+    for (const { call_sid: da, inizio } of orfane.rows) {
+      const candidate = await db.query(
+        `SELECT call_sid FROM vocalba_chiamate
+          WHERE call_sid LIKE 'CA%' AND esito = 'agente_esterno'
+            AND $1 >= inizio
+            AND $1 <= GREATEST(COALESCE(fine, inizio), inizio + make_interval(secs => COALESCE(durata_sec, 0))) + interval '2 minutes'`,
+        [inizio]
+      );
+      if (candidate.rows.length !== 1) continue;
+      unisci(da, candidate.rows[0].call_sid);
+      unite += 1;
+    }
+    return unite;
+  }
+
   function avvia({ leggiRegistro, ogniMs = 10 * 60 * 1000 } = {}) {
     const giro = async () => {
       try {
@@ -426,6 +457,8 @@ function creaArchivio({ databaseUrl, pool, giorni = GIORNI_PREDEFINITI, log = ()
           const importate = await sincronizza(await leggiRegistro());
           log(null, 'archivio_sincronizzato', { chiamate: importate });
         }
+        const unite = await riconciliaAgente();
+        if (unite) log(null, 'archivio_agente_unito', { chiamate: unite });
         const cancellate = await pulisci();
         if (cancellate) log(null, 'archivio_pulito', { chiamate: cancellate });
       } catch (error) {
@@ -442,6 +475,7 @@ function creaArchivio({ databaseUrl, pool, giorni = GIORNI_PREDEFINITI, log = ()
     evento,
     trascrivi,
     unisci,
+    riconciliaAgente,
     email,
     mancante,
     mancanti,

@@ -141,6 +141,32 @@ describe('archivio: Postgres', { skip: TEST_DB ? false : 'TEST_DATABASE_URL non 
     await pool.query('DELETE FROM vocalba_chiamate WHERE call_sid = $1', [sid]);
   });
 
+  test('righe dell\'agente rimaste sole si uniscono alla chiamata Twilio di quel momento, se è una sola', async () => {
+    const archivio = creaArchivio({ pool, log: () => {} });
+    await archivio.attendi();
+    await pool.query('SELECT 1');
+    const ins = (sid, inizio, extra = {}) => pool.query(
+      'INSERT INTO vocalba_chiamate (call_sid, inizio, esito, durata_sec, fine, richiamata) VALUES ($1, $2, $3, $4, $5, $6)',
+      [sid, inizio, extra.esito ?? null, extra.durata ?? null, extra.fine ?? null, extra.richiamata ?? null]
+    );
+    await archivio.riconciliaAgente(); // crea lo schema se serve
+    const ca = 'CA00000000000000000000000000000r01';
+    await ins(ca, '2026-12-10T10:13:22Z', { esito: 'agente_esterno', durata: 139, fine: '2026-12-10T10:13:40Z' });
+    await pool.query('INSERT INTO vocalba_messaggi (call_sid, ruolo, testo) VALUES ($1, $2, $3)', [ca, 'cliente', 'Una matrimoniale']);
+    await ins('el-conv_r1', '2026-12-10T10:14:00Z', { richiamata: 'email_inviata' });
+    await pool.query("INSERT INTO vocalba_email (call_sid, oggetto, testo, esito) VALUES ('el-conv_r1', 'Richiamata richiesta - X', 'x', 'inviata')");
+    // Fuori da ogni chiamata: resta com'è.
+    await ins('el-conv_r2', '2026-12-10T12:00:00Z');
+    assert.equal(await archivio.riconciliaAgente(), 1);
+    await archivio.attendi();
+    const c = await archivio.dettaglio(ca);
+    assert.equal(c.richiamata, 'email_inviata');
+    assert.deepEqual(c.email.map((e) => e.oggetto), ['Richiamata richiesta - X']);
+    assert.equal(await archivio.dettaglio('el-conv_r1'), null);
+    assert.ok(await archivio.dettaglio('el-conv_r2'));
+    await pool.query("DELETE FROM vocalba_chiamate WHERE call_sid IN ($1, 'el-conv_r2')", [ca]);
+  });
+
   test('una chiamata con richiamata: conversazione completa e copia identica dell\'email in dashboard', async () => {
     const archivio = creaArchivio({ pool, log: () => {} });
     const inviate = [];
