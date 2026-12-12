@@ -276,6 +276,12 @@ describe('accoglienza e regole', () => {
     assert.doesNotMatch(knowledgeBase, /senza limiti? di taglia/i);
     assert.doesNotMatch(knowledgeBase, /110 posti/);
   });
+
+  test('sconti non previsti (per esempio religiosi): reception negli orari di apertura', () => {
+    assert.match(knowledgeBase, /## Altri sconti e tariffe particolari/);
+    assert.match(knowledgeBase, /per esempio per religiosi/);
+    assert.match(knowledgeBase, /contattare la reception negli orari di apertura \(dalle 7 alle 20\)/);
+  });
 });
 
 describe('conversation store', () => {

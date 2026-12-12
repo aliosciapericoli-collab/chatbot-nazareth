@@ -6,6 +6,7 @@ Fonti:
 - [FAQ] Domande frequenti ufficiali: www.nazarethresidence.com/domande-frequenti-hotel-nazareth
   (ricontrollate dal gestore; in caso di differenze prevalgono su tutto il resto).
 - [SITO] Altre pagine di www.nazarethresidence.com, dati verificati dal gestore il 24/09/2026.
+- [GESTORE] Indicazioni date dal gestore dopo le domande dei clienti (dal 12/12/2026).
 
 ## Struttura e posizione [SITO]
 - Nome: Nazareth Residence (Hotel Residenza Nazareth).
@@ -82,6 +83,10 @@ Fonti:
 - Sconto del 15% con un documento dell'ateneo.
 - Spazi studio e deposito bici.
 - L'università è a circa 15 minuti a piedi. [FAQ]
+
+## Altri sconti e tariffe particolari [GESTORE]
+- Oltre agli sconti per pellegrini della Via Francigena e per l'Università della Tuscia, l'assistente non conosce altre riduzioni (per esempio per religiosi, gruppi, soggiorni lunghi) e non deve prometterne. [GESTORE]
+- Chi chiede uno sconto deve contattare la reception negli orari di apertura (dalle 7 alle 20), così può concordare la tariffa con il personale addetto: al telefono, oppure lasciando nome e numero per farsi richiamare. [GESTORE]
 
 ## Terme dei Papi [FAQ]
 - Fermata dell'autobus a 150 metri dalla struttura.
