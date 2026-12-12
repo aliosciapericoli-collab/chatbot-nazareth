@@ -236,6 +236,7 @@ function createApp({
       segretoWebhook: process.env.ELEVENLABS_WEBHOOK_SECRET || null,
       trascrivi: archivio.trascrivi,
       unisci: archivio.unisci,
+      numeriEsclusi: [process.env.RECEPTION_PHONE_NUMBER || '+3907611564612', process.env.TWILIO_PHONE_NUMBER].filter(Boolean),
       // Domande senza risposta dell'agente: email, archivio e report come per il bot interno.
       segnalaMancante: segnalatoreMancanti.segnala,
     }));

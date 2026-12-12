@@ -10,6 +10,11 @@ const crypto = require('node:crypto');
 const express = require('express');
 const { formatInTimeZone } = require('date-fns-tz');
 const { INTRO } = require('../centralino/messaggi');
+const { numeroProponibile, normalizzaNumero } = require('../centralino/numeri');
+
+// Con il webhook di fine chiamata attivo, l'email di richiamata aspetta la trascrizione per
+// contenere la conversazione intera. Se la trascrizione non arriva, parte comunque dopo questo tempo.
+const ATTESA_TRASCRIZIONE_MS = 5 * 60 * 1000;
 
 const TIMEZONE = process.env.TIMEZONE || 'Europe/Rome';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -126,6 +131,9 @@ function creaRouterAgente({
   unisci = () => {},
   // Domanda a cui l'agente non ha saputo rispondere: email a chi gestisce il bot. Non deve lanciare.
   segnalaMancante = () => {},
+  // Numeri della struttura, da non usare mai come recapito del cliente.
+  numeriEsclusi = [],
+  attesaTrascrizioneMs = ATTESA_TRASCRIZIONE_MS,
 }) {
   const router = express.Router();
   const limiteDisponibilita = creaLimite({ max: 60, finestraMs: 60 * 60 * 1000, now });
@@ -133,6 +141,19 @@ function creaRouterAgente({
   const limitePerNumero = creaLimite({ max: 3, finestraMs: 24 * 60 * 60 * 1000, now });
 
   const idChiamata = (body) => `el-${testo(body?.conversation_id, 80) ?? 'senza-id'}`;
+
+  // Richiamate registrate durante la chiamata, in attesa della trascrizione: conversazione → { dati, timer }.
+  const richiamateInAttesa = new Map();
+  function inviaRichiamata(dati) {
+    return Promise.resolve()
+      .then(() => notificaRichiamata(dati))
+      .then((inviata) => log(dati.chiamataId, 'richiamata_agente_email', { esito: inviata ? 'inviata' : 'non_inviata' }))
+      .catch((error) => log(dati.chiamataId, 'richiamata_agente_email', { esito: 'errore', tipo: error?.name }));
+  }
+  // Conversazione di ElevenLabs nel formato dell'email (come quella del bot interno).
+  const comeMessaggi = (transcript) => (Array.isArray(transcript) ? transcript : [])
+    .map((t) => ({ role: t?.role === 'user' ? 'user' : 'assistant', content: testo(t?.message, 4000) }))
+    .filter((m) => m.content);
 
   // Fine chiamata (webhook post_call_transcription di ElevenLabs): la conversazione entra
   // nell'archivio come quelle del bot interno, quindi anche nel report del mattino.
@@ -187,6 +208,33 @@ function creaRouterAgente({
     // Prezzi e richiamata, chiesti durante la chiamata, sono archiviati con l'id della
     // conversazione: finiscono nella stessa chiamata della trascrizione.
     if (sid) unisci(`el-${conversazione}`, sid);
+
+    const messaggi = comeMessaggi(dati.transcript);
+    const inAttesa = richiamateInAttesa.get(conversazione);
+    if (inAttesa) {
+      // Richiamata registrata durante la chiamata: ora l'email parte con la conversazione intera.
+      clearTimeout(inAttesa.timer);
+      richiamateInAttesa.delete(conversazione);
+      inviaRichiamata({ ...inAttesa.dati, chiamataId, messages: messaggi.length ? messaggi : inAttesa.dati.messages });
+    } else {
+      // Il cliente voleva essere richiamato ma ha chiuso prima di lasciare i dati: la reception
+      // riceve comunque la richiesta, con il numero da cui ha chiamato.
+      const recapito = numeroProponibile(numero, numeriEsclusi) ? normalizzaNumero(numero) : null;
+      if (recapito && richiamataDisponibile() && richiamataInterrotta(messaggi)) {
+        log(chiamataId, 'richiamata_interrotta');
+        inviaRichiamata({
+          chiamataId,
+          richiamata: {
+            nome: null,
+            numero: recapito,
+            motivo: 'Il cliente ha chiuso la chiamata mentre lasciava i dati per la richiamata: vedi conversazione.',
+          },
+          numeroChiamante: recapito,
+          messages: messaggi,
+          ricevutaIl: now(),
+        });
+      }
+    }
     log(chiamataId, 'agente_archiviato', { turni: Array.isArray(dati.transcript) ? dati.transcript.length : 0, collegata: Boolean(sid) });
 
     // Domande senza risposta, estratte da ElevenLabs a fine chiamata (campo
@@ -251,14 +299,27 @@ function creaRouterAgente({
       log(chiamataId, 'richiamata_agente', { esito: 'limite' });
       return res.json({ esito: 'non_disponibile', istruzione: 'Il messaggio non si può lasciare in questo momento: rimanda a WhatsApp o all\'email.' });
     }
-    const inviata = await notificaRichiamata({
+    const dati = {
       chiamataId,
       richiamata: { nome, numero, motivo },
       numeroChiamante: testo(req.body?.numero_chiamante, 30),
       messages: [{ role: 'assistant', content: `(Conversazione con l'agente vocale ElevenLabs ${chiamataId}: vedi la cronologia dell'agente.)` }],
       ricevutaIl: now(),
       tempi,
-    });
+    };
+    const conversazione = testo(req.body?.conversation_id, 80);
+    if (segretoWebhook && conversazione && !richiamateInAttesa.has(conversazione)) {
+      // L'email aspetta la trascrizione di fine chiamata, per contenere la conversazione.
+      const timer = setTimeout(() => {
+        richiamateInAttesa.delete(conversazione);
+        inviaRichiamata(dati);
+      }, attesaTrascrizioneMs);
+      timer.unref?.();
+      richiamateInAttesa.set(conversazione, { dati, timer });
+      log(chiamataId, 'richiamata_agente', { esito: 'registrata' });
+      return res.json({ esito: 'registrata', tempi, istruzione: `Di' al chiamante che hai lasciato il messaggio e che la reception lo richiama ${tempi}.` });
+    }
+    const inviata = await notificaRichiamata(dati);
     log(chiamataId, 'richiamata_agente', { esito: inviata ? 'registrata' : 'non_inviata' });
     return res.json(inviata
       ? { esito: 'registrata', tempi, istruzione: `Di' al chiamante che hai lasciato il messaggio e che la reception lo richiama ${tempi}.` }
@@ -286,4 +347,13 @@ function creaRouterAgente({
   return router;
 }
 
-module.exports = { creaRouterAgente, annoProssimo, normalizzaDate, creaLimite, firmaValida, domandeSenzaRisposta };
+// Il cliente aveva chiesto la richiamata, o l'agente gli stava chiedendo nome o numero.
+function richiamataInterrotta(messaggi) {
+  const diCliente = messaggi.filter((m) => m.role === 'user').map((m) => m.content);
+  const diAgente = messaggi.filter((m) => m.role === 'assistant').map((m) => m.content);
+  const ultimaAgente = diAgente.at(-1) ?? '';
+  return diCliente.some((t) => /richiam|ricontatt/i.test(t))
+    || (/\b(nome|numero)\b/i.test(ultimaAgente) && diAgente.slice(1).some((t) => /richiam/i.test(t)));
+}
+
+module.exports = { creaRouterAgente, richiamataInterrotta, annoProssimo, normalizzaDate, creaLimite, firmaValida, domandeSenzaRisposta };

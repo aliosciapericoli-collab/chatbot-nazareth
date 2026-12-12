@@ -296,3 +296,108 @@ describe('agente: domande senza risposta segnalate a fine chiamata', () => {
     }
   });
 });
+
+describe('agente: richiamata con la conversazione e richiamata interrotta', () => {
+  const crypto = require('node:crypto');
+  const { richiamataInterrotta } = require('../src/agente');
+  const SEGRETO = 'wsec_richiamate';
+  const ADESSO = Date.parse('2026-12-11T10:38:00Z');
+  const firma = (corpo) => {
+    const t = Math.floor(ADESSO / 1000);
+    return `t=${t},v0=${crypto.createHmac('sha256', SEGRETO).update(`${t}.${corpo}`).digest('hex')}`;
+  };
+  const fine = (server, dati) => {
+    const corpo = JSON.stringify({ type: 'post_call_transcription', event_timestamp: Math.floor(ADESSO / 1000), data: dati });
+    return fetch(`http://localhost:${server.address().port}/agente/fine`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'elevenlabs-signature': firma(corpo) }, body: corpo,
+    });
+  };
+  const SID = 'CA0123456789abcdef0123456789abcdef';
+  const variabili = { conversation_initiation_client_data: { dynamic_variables: { sip_chiamata: SID } } };
+  const h = { 'x-agente-token': 'segreto-di-prova' };
+  const attendi = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  test('l\'email aspetta la fine della chiamata e contiene la conversazione', async () => {
+    const inviate = [];
+    const s = await avvia(base({ now: () => ADESSO, segretoWebhook: SEGRETO, notificaRichiamata: async (d) => { inviate.push(d); return true; } }));
+    try {
+      const r = await post(s, '/agente/richiamata', { nome: 'Mario Rossi', numero: '+393331234567', motivo: 'Matrimoniale 24 gennaio', conversation_id: 'conv_r' }, h);
+      assert.equal(r.body.esito, 'registrata');
+      assert.equal(inviate.length, 0);
+      await fine(s, {
+        conversation_id: 'conv_r',
+        ...variabili,
+        transcript: [
+          { role: 'agent', message: 'Nazareth Residence, mi dica.' },
+          { role: 'user', message: 'Una matrimoniale il 24 gennaio, posso essere richiamato?' },
+          { role: 'agent', message: 'Certo, come si chiama?' },
+        ],
+      });
+      await attendi(20);
+      assert.equal(inviate.length, 1);
+      assert.equal(inviate[0].chiamataId, SID);
+      assert.equal(inviate[0].richiamata.nome, 'Mario Rossi');
+      assert.deepEqual(inviate[0].messages.map((m) => m.role), ['assistant', 'user', 'assistant']);
+      assert.match(inviate[0].messages[1].content, /posso essere richiamato/);
+    } finally {
+      s.close();
+    }
+  });
+
+  test('se la trascrizione non arriva, l\'email parte comunque', async () => {
+    const inviate = [];
+    const s = await avvia(base({ segretoWebhook: SEGRETO, attesaTrascrizioneMs: 30, notificaRichiamata: async (d) => { inviate.push(d); return true; } }));
+    try {
+      await post(s, '/agente/richiamata', { nome: 'Anna', numero: '+393331112223', motivo: 'x', conversation_id: 'conv_t' }, h);
+      await attendi(80);
+      assert.equal(inviate.length, 1);
+      assert.match(inviate[0].messages[0].content, /vedi la cronologia dell'agente/);
+    } finally {
+      s.close();
+    }
+  });
+
+  test('il cliente chiude prima di lasciare i dati: email con il numero da cui ha chiamato', async () => {
+    const inviate = [];
+    const s = await avvia(base({
+      now: () => ADESSO, segretoWebhook: SEGRETO, numeriEsclusi: ['+3907611564612'],
+      notificaRichiamata: async (d) => { inviate.push(d); return true; },
+    }));
+    try {
+      await fine(s, {
+        conversation_id: 'conv_i',
+        ...variabili,
+        metadata: { phone_call: { external_number: 'sip:+393331234567@203.0.113.5' } },
+        transcript: [
+          { role: 'agent', message: 'Nazareth Residence, oppure la faccio richiamare. Mi dica.' },
+          { role: 'user', message: 'A che ora mi richiama?' },
+          { role: 'agent', message: 'Non posso garantirle un orario. Come si chiama?' },
+          { role: 'user', message: 'Perfetto.' },
+        ],
+      });
+      await attendi(20);
+      assert.equal(inviate.length, 1);
+      assert.equal(inviate[0].richiamata.numero, '+393331234567');
+      assert.equal(inviate[0].richiamata.nome, null);
+      assert.match(inviate[0].richiamata.motivo, /ha chiuso la chiamata/);
+
+      // Senza richiesta di richiamata, o con il numero della struttura: nessuna email.
+      await fine(s, { conversation_id: 'conv_n', ...variabili, metadata: { phone_call: { external_number: '+393331234567' } },
+        transcript: [{ role: 'agent', message: 'Benvenuto, la faccio richiamare.' }, { role: 'user', message: 'Avete il parcheggio?' }, { role: 'agent', message: 'Sì, gratuito.' }] });
+      await fine(s, { conversation_id: 'conv_s', ...variabili, metadata: { phone_call: { external_number: '+3907611564612' } },
+        transcript: [{ role: 'user', message: 'Mi richiamate?' }] });
+      await attendi(20);
+      assert.equal(inviate.length, 1);
+    } finally {
+      s.close();
+    }
+  });
+
+  test('riconoscimento della richiamata interrotta', () => {
+    const m = (ruolo, content) => ({ role: ruolo, content });
+    // Il benvenuto offre sempre la richiamata: da solo non conta.
+    assert.equal(richiamataInterrotta([m('assistant', 'Oppure la faccio richiamare.'), m('user', 'Prezzo?'), m('assistant', 'Mi dica il numero di notti.')]), false);
+    assert.equal(richiamataInterrotta([m('assistant', 'Benvenuto'), m('assistant', 'Vuole che la faccia richiamare?'), m('assistant', 'Mi dice il suo nome?')]), true);
+    assert.equal(richiamataInterrotta([m('user', 'Mi può ricontattare?')]), true);
+  });
+});
