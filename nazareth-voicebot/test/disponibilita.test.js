@@ -204,6 +204,14 @@ describe('strumento verifica_disponibilita', () => {
     assert.match(JSON.parse(r.contenuto).istruzione, /Nessuna camera disponibile/);
   });
 
+  test('esaurito per una famiglia: proponi due camere e la richiamata', async () => {
+    const r = await strumento(fetchFinto(ESAURITO)).esegui({ arrivo: '2026-12-31', notti: 1, adulti: 2, bambini: 2 });
+    assert.equal(r.esito, 'nessuna_disponibilita');
+    const { istruzione } = JSON.parse(r.contenuto);
+    assert.match(istruzione, /due camere/);
+    assert.match(istruzione, /richiamata/);
+  });
+
   test('troppe persone per una camera', async () => {
     const r = await strumento(fetchFinto(DISPONIBILE)).esegui({ arrivo: '2026-10-01', notti: 2, adulti: 5 });
     assert.equal(r.esito, 'troppe_persone_per_una_camera');

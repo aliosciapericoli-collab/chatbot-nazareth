@@ -133,7 +133,9 @@ function creaStrumentoDisponibilita({ wubook, now = () => Date.now(), log = () =
         risultato = {
           esito: 'nessuna_disponibilita',
           ...base,
-          istruzione: 'Nessuna camera disponibile sul sito per queste date e questo numero di persone. Suggerisci altre date o rimanda al sito o a WhatsApp.',
+          istruzione: persone >= 3
+            ? `Nessuna camera da ${persone} persone libera per queste date. Prima di arrenderti chiedi se va bene dividersi in due camere e, se sì, verifica due camere dividendo le persone. Se non c'è nulla, offri la richiamata della reception, oppure altre date.`
+            : 'Nessuna camera disponibile sul sito per queste date e questo numero di persone. Suggerisci altre date oppure offri la richiamata della reception.',
         };
       }
       log(chiamataId, 'verifica_disponibilita', {
