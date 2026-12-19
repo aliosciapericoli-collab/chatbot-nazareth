@@ -289,6 +289,10 @@ describe('accoglienza e regole', () => {
     assert.match(knowledgeBase, /distributore di piccoli snack e bevande calde e fredde/);
     assert.match(knowledgeBase, /sala meeting, con prezzo da concordare con la direzione/);
   });
+
+  test('auto nel parcheggio dopo il check-out: se ci sono posti, si concorda con la reception', () => {
+    assert.match(knowledgeBase, /dopo il check-out: è possibile se ci sono posti disponibili; l'orario di ritiro dell'auto si concorda con la reception/);
+  });
 });
 
 describe('conversation store', () => {

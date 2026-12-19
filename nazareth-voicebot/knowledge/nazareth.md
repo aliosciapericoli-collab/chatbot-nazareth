@@ -23,6 +23,7 @@ Fonti:
 ## Come arrivare [FAQ]
 - In treno: stazione Viterbo Porta Romana, a circa 5 minuti a piedi; da Roma c'è la linea regionale FL3.
 - Parcheggio privato gratuito all'interno delle mura, riservato agli ospiti, fino a esaurimento posti.
+- Lasciare l'auto nel parcheggio dopo il check-out: è possibile se ci sono posti disponibili; l'orario di ritiro dell'auto si concorda con la reception. [GESTORE]
 
 ## Camere [FAQ] [SITO]
 - 47 camere, circa 100 posti letto.
