@@ -69,6 +69,11 @@ Fonti:
 - Catering interno con colazioni, pranzi di gruppo e buffet. [FAQ] [SITO]
 - Pensione completa per gruppi, ritiri religiosi e parrocchiali. [SITO]
 
+## Spazi comuni per gli ospiti [GESTORE]
+- C'è una sala comune al chiuso che gli ospiti possono usare in modo totalmente gratuito, per esempio per stare insieme la sera. [GESTORE]
+- Vicino alla sala comune c'è un distributore di piccoli snack e bevande calde e fredde. [GESTORE]
+- Su richiesta si può avere una sala meeting, con prezzo da concordare con la direzione. [GESTORE]
+
 ## Bike hotel [FAQ] [SITO]
 - Bike hotel affiliato FIAB. [FAQ]
 - Lavaggio bici, angolo per riparazioni di base (ciclofficina), lavanderia self-service. [FAQ] [SITO]

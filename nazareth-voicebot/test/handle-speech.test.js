@@ -282,6 +282,13 @@ describe('accoglienza e regole', () => {
     assert.match(knowledgeBase, /per esempio per religiosi/);
     assert.match(knowledgeBase, /contattare la reception negli orari di apertura \(dalle 7 alle 20\)/);
   });
+
+  test('sala comune gratuita la sera, distributore, sala meeting a prezzo da concordare', () => {
+    assert.match(knowledgeBase, /## Spazi comuni per gli ospiti/);
+    assert.match(knowledgeBase, /sala comune al chiuso .* totalmente gratuito/);
+    assert.match(knowledgeBase, /distributore di piccoli snack e bevande calde e fredde/);
+    assert.match(knowledgeBase, /sala meeting, con prezzo da concordare con la direzione/);
+  });
 });
 
 describe('conversation store', () => {
