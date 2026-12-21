@@ -242,7 +242,7 @@ describe('accoglienza e regole', () => {
 
   test('/dial-status: reception non disponibile passa all\'assistente, chiamata conclusa chiude', async () => {
     const occupata = await postTwilio('/dial-status', { CallSid: 'CA_dial', DialCallStatus: 'no-answer' });
-    assert.match(occupata.body, /Nazareth Residence, la reception è occupata: sono l'assistente virtuale\./);
+    assert.match(occupata.body, /Nazareth Residence, la reception è occupata: sono l'assistente virtuale e la chiamata viene trascritta\./);
     const conclusa = await postTwilio('/dial-status', { CallSid: 'CA_dial', DialCallStatus: 'completed' });
     assert.match(conclusa.body, /<Response><Hangup\/><\/Response>/);
   });

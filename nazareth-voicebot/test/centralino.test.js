@@ -47,11 +47,13 @@ describe('centralino', () => {
     assert.equal((await chiusa.gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'C2' }))[0].testo, INTRO.chiusa);
   });
 
-  test('reception occupata di giorno: lo dice subito e offre la richiamata', async () => {
+  test('reception occupata di giorno: lo dice subito con un saluto breve', async () => {
     const { gestisci } = creaTest({ chiusa: false, inoltroReception: false, richiamata: true });
     const azioni = await gestisci({ tipo: 'chiamata_in_arrivo', chiamataId: 'C3' });
     assert.equal(azioni[0].testo, INTRO.occupata);
-    assert.match(INTRO.occupata, /^Nazareth Residence, la reception è occupata: sono l'assistente virtuale\. Le do subito prezzi e disponibilità, oppure la faccio richiamare\. La chiamata viene trascritta\. Mi dica\.$/);
+    assert.equal(INTRO.occupata, "Nazareth Residence, la reception è occupata: sono l'assistente virtuale e la chiamata viene trascritta. Mi dica pure.");
+    // Saluto breve: chi chiama di giorno non deve aspettare (21/12/2026).
+    assert.ok(INTRO.occupata.length < 120);
     assert.doesNotMatch(INTRO.occupataSenzaRichiamata, /richiamare/);
     // Di notte resta il benvenuto breve.
     assert.doesNotMatch(INTRO.chiusa, /occupata|richiamare/);
